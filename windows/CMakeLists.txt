@@ -116,3 +116,9 @@ add_custom_target(briefcase_native
 add_dependencies(${BINARY_NAME} briefcase_native)
 install(FILES "${CORE_DIR}/target/release/briefcase_core.dll"
   DESTINATION "${INSTALL_BUNDLE_LIB_DIR}" COMPONENT Runtime)
+
+install(FILES "${CORE_DIR}/target/release/extract.exe"
+  DESTINATION "${INSTALL_BUNDLE_LIB_DIR}/ocr" COMPONENT Runtime)
+install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/../.local/ocr/"
+  DESTINATION "${INSTALL_BUNDLE_LIB_DIR}/ocr" COMPONENT Runtime
+  FILES_MATCHING PATTERN "*.dll" PATTERN "*.traineddata" PATTERN "LICENSE*.txt")

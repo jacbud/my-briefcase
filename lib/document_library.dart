@@ -1,3 +1,4 @@
+import 'search.dart';
 import 'full_preview.dart';
 import 'dart:convert';
 import 'dart:typed_data';
@@ -22,6 +23,9 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
   bool trash = false, busy = false, adding = false, confirmDelete = false;
   Map? selected;
   Uint8List? bytes;
+  late final queue = TextQueue(widget.request, () {
+    if (mounted) setState(() {});
+  });
   int page = 0, pages = 0;
   @override
   void initState() {
@@ -33,6 +37,7 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
   void dispose() {
     PaintingBinding.instance.imageCache.clear();
     PaintingBinding.instance.imageCache.clearLiveImages();
+    queue.dispose();
     search.dispose();
     name.dispose();
     super.dispose();
@@ -62,6 +67,7 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
     docs = data['docs'];
     catalogs = data['catalogs'];
     token = data['token'];
+    queue.sync(docs, token);
   }
 
   Future<dynamic> send(String action, {String? value, int index = 0}) =>
@@ -206,7 +212,7 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
         DropdownButtonFormField<String>(
           value: selected!['catalog'],
           isExpanded: true,
-          decoration: const InputDecoration(labelText: 'Catalog'),
+          decoration: InputDecoration(labelText: 'Catalog'),
           items: [
             for (final c in ['', ...catalogs])
               DropdownMenuItem(value: c, child: Text(c == '' ? 'Unfiled' : c)),
@@ -234,6 +240,7 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
             ),
           ],
         ),
+        status(),
         const Divider(height: 28),
         if (pages > 1)
           Row(
@@ -258,15 +265,78 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
       ],
     ],
   );
+  Widget snippet(Map d, MatchInfo hit) {
+    final body = queue.text[d['id']] ?? '';
+    if (hit.start < 0 || hit.start + hit.length > body.length)
+      return Text(d['catalog'] == '' ? 'Unfiled' : d['catalog']);
+    final a = hit.start, b = a + hit.length;
+    return Text.rich(
+      TextSpan(
+        children: [
+          TextSpan(text: body.substring((a - 35).clamp(0, a), a)),
+          TextSpan(
+            text: body.substring(a, b),
+            style: const TextStyle(
+              backgroundColor: Color(0xffffe59c),
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          TextSpan(text: body.substring(b, (b + 64).clamp(b, body.length))),
+        ],
+      ),
+      maxLines: 2,
+      overflow: TextOverflow.ellipsis,
+    );
+  }
+
+  Widget status() {
+    final id = selected!['id'];
+    if (!TextQueue.supports(selected!['name']))
+      return const Text('Filename search only');
+    if (queue.failures.contains(id))
+      return TextButton(
+        onPressed: () => setState(() {
+          queue.failures.remove(id);
+          queue.sync(docs, token);
+        }),
+        child: const Text('Text extraction failed · Retry'),
+      );
+    final text = queue.text[id];
+    if (text == null) return const Text('Preparing searchable text…');
+    if (text.isEmpty) return const Text('No text detected');
+    return ExpansionTile(
+      title: const Text('Searchable text'),
+      children: [
+        SelectableText(
+          text.substring(0, text.length.clamp(0, 8000)) +
+              (text.length > 8000 ? '…' : ''),
+        ),
+      ],
+    );
+  }
+
   Widget library() {
-    final visible = docs
-        .where(
-          (d) =>
-              d['trash'] == trash &&
-              (catalog == null || catalog == d['catalog']) &&
-              d['name'].toString().toLowerCase().contains(query),
-        )
-        .toList();
+    final visible = <dynamic>[];
+    final hits = <String, MatchInfo>{};
+    for (final d in docs) {
+      if (d['trash'] != trash || (catalog != null && catalog != d['catalog']))
+        continue;
+      final id = d['id'];
+      final hit = matchText(
+        d['name'],
+        d['catalog'],
+        trash ? '' : queue.text[id] ?? '',
+        query,
+      );
+      if (hit != null) {
+        visible.add(d);
+        hits[id] = hit;
+      }
+    }
+    if (query.isNotEmpty)
+      visible.sort(
+        (a, b) => hits[b['id']]!.score.compareTo(hits[a['id']]!.score),
+      );
     return Column(
       children: [
         Padding(
@@ -274,12 +344,15 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
           child: TextField(
             controller: search,
             onChanged: (v) => setState(() => query = v.trim().toLowerCase()),
-            decoration: const InputDecoration(
+            decoration: InputDecoration(
               prefixIcon: Icon(Icons.search),
-              hintText: 'Search filenames',
+              hintText: trash
+                  ? 'Search filenames'
+                  : 'Search names, catalogs and document text',
             ),
           ),
         ),
+        if (queue.active != null) Text('Indexing locally ·  remaining'),
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,
           child: Row(
@@ -325,9 +398,7 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
                 Expanded(
                   child: TextField(
                     controller: name,
-                    decoration: const InputDecoration(
-                      labelText: 'Catalog name',
-                    ),
+                    decoration: InputDecoration(labelText: 'Catalog name'),
                   ),
                 ),
                 TextButton(
@@ -362,9 +433,7 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
                     return ListTile(
                       leading: const Icon(Icons.description_outlined),
                       title: Text(d['name']),
-                      subtitle: Text(
-                        d['catalog'] == '' ? 'Unfiled' : d['catalog'],
-                      ),
+                      subtitle: snippet(d, hits[d['id']]!),
                       trailing: const Icon(Icons.chevron_right),
                       onTap: () => select(d),
                     );

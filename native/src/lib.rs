@@ -13,3 +13,5 @@ pub extern "C" fn briefcase_abi_version() -> u32 {
 mod bridge;
 pub mod documents;
 pub mod vault;
+#[cfg(windows)]
+pub use bridge::render;

@@ -1,4 +1,4 @@
-# MyBriefcase document preview
+﻿# MyBriefcase document preview
 
 Windows x64 supports creating, unlocking, locking and recovering local vaults. Use test credentials only. This experimental format has no security audit or migration guarantee. Import copies originals into the active vault. Keep your original files and separate backups. Other platforms still open the sample library.
 
@@ -10,20 +10,29 @@ The preview locks five minutes after opening or when hidden. If the key screen c
 ## Manage documents
 After unlocking, use Import to select one or more local files. The preview accepts files up to 64 MiB each, reads one whole file at a time and stores encrypted copies under random IDs. Filenames, sizes, catalog assignments and Trash state live in an encrypted library.bin (4 MiB metadata limit). Keep this file together with vault.bin and all encrypted objects. An interrupted import can leave an unlisted encrypted object. No orphan cleanup is implemented yet.
 
-Search filters filenames within the current view. Select a document to preview it, assign a catalog, export an unencrypted copy to a new filename outside the vault or move it to Trash. Trash retains files until restored. Deleting a catalog keeps the documents in Unfiled. Catalogs are single-level in this preview.
+Search matches filenames, catalog names and indexed text within the current view. Trash uses filenames only. Select a document to preview it, assign a catalog, export an unencrypted copy to a new filename outside the vault or move it to Trash. Trash retains files until restored. Deleting a catalog keeps the documents in Unfiled. Catalogs are single-level in this preview.
 
-PDF pages are rendered in memory on Windows. JPEG, PNG and WebP support zoom. Text and CSV previews show the first 64 KiB as UTF-8. Other formats are stored and exportable without previews. OCR, Office previews, automated backups and full-text search are pending. The OS file picker may retain recent filenames.
+PDF pages are rendered in memory on Windows. JPEG, PNG and WebP support zoom. Text and CSV previews show the first 64 KiB as UTF-8. Other formats are stored and exportable without previews. Office previews and automated backups are pending. The OS file picker may retain recent filenames.
 
 Explore sample library opens synthetic documents. Demo edits reset on restart and never enter a vault.
 
-## Development
-Install Flutter 3.32.8, Windows C++ desktop tools and stable Rust for MSVC. Cargo must be on PATH. Windows CMake builds and bundles the release DLL.
+## Local text search
+Opening a vault queues supported existing files. New imports are indexed automatically. Search works as results arrive. Select a document to inspect up to 8,000 characters in Searchable text or retry failed extraction. Filename matches rank first. Search ignores Polish diacritics and allows one insertion, deletion or substitution for alphabetic body queries of 5–40 characters.
 
+Text is stored in encrypted per-document .idx files. Missing or damaged entries are rebuilt from the original on unlock. The unlocked app holds text in memory and scans it for matches. Large collections may slow down typing. Locking stops the extraction worker. File bytes travel over local pipes.
+
+The Windows preview includes English and Polish Tesseract models. PDF pages with alphanumeric embedded text use that layer. Other pages use OCR. Image input includes JPEG, PNG, BMP, WebP and the first TIFF frame. TXT and CSV require UTF-8. Limits per file are 100 PDF pages, 512 KiB of extracted UTF-8 text and two minutes for processing. Failed extraction leaves the original accessible. OCR can be inaccurate. Only use trusted test files.
+
+## Development
+Install Flutter 3.32.8, Windows C++ desktop tools and stable Rust for MSVC. Cargo must be on PATH. The Python preparation script downloads hash-pinned OCR assets once. The optional OCR check requires Pillow and Arial. Windows CMake builds and bundles the release DLL.
+
+    python tool/prepare_ocr.py
     flutter pub get
     flutter test
     dart analyze lib test tool
     cargo test --locked --release --manifest-path native/Cargo.toml
     flutter build windows --release
+    python tool/ocr_check.py build/windows/x64/runner/Release/ocr/extract.exe
     dart -DBRIEFCASE_TEST_DLL=build/windows/x64/runner/Release/briefcase_core.dll tool/vault_probe.dart
 
 The Rust session holds an exclusive file lock. The fixed MBVAULT1 header wraps a random key independently with a password-derived key and a random recovery key. Argon2id uses 64 MiB, three passes and one lane. XChaCha20-Poly1305 protects the envelopes. The in-memory record helper is for tests, not a document format. Dart strings and OS clipboard data cannot be reliably erased by this preview.

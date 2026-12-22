@@ -63,7 +63,7 @@ pub unsafe extern "C" fn briefcase_session(
     }
 }
 #[cfg(windows)]
-fn render(bytes: &[u8], page: u32) -> windows::core::Result<Vec<u8>> {
+pub fn render(bytes: &[u8], page: u32) -> windows::core::Result<Vec<u8>> {
     use windows::{
         Data::Pdf::{PdfDocument, PdfPageRenderOptions},
         Storage::Streams::{DataReader, DataWriter, InMemoryRandomAccessStream},
@@ -137,6 +137,11 @@ fn process(input: &[u8]) -> Option<Vec<u8>> {
     }
     match q.action.as_str() {
         "start" | "list" => (),
+        "readText" => return serde_json::to_vec(&v.read_text(&q.id).ok()?).ok(),
+        "cacheText" => {
+            v.cache_text(&q.id, &q.value).ok()?;
+            return Some(b"true".to_vec());
+        }
         "import" => {
             v.import(Path::new(&q.value)).ok()?;
         }
@@ -167,7 +172,7 @@ pub unsafe extern "C" fn briefcase_documents(
     len: usize,
     size: *mut usize,
 ) -> *mut u8 {
-    if len > 131072 || input.is_null() || size.is_null() {
+    if len > 4194304 || input.is_null() || size.is_null() {
         return std::ptr::null_mut();
     }
     let bytes = unsafe { std::slice::from_raw_parts(input, len) };

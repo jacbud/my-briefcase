@@ -1,3 +1,4 @@
+import 'package:my_briefcase/search.dart';
 import 'dart:io';
 import 'package:my_briefcase/vault_bridge.dart';
 
@@ -35,6 +36,13 @@ Future<void> main() async {
           ) ==
           'demo invoice',
     );
+    final queue = TextQueue(documents, () {});
+    queue.sync(imported['docs'], token);
+    for (var i = 0; i < 200 && queue.active != null; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    }
+    check(queue.text[id] == 'demo invoice');
+    queue.dispose();
     final pdf = File('${dir.path}/test.pdf');
     var body = '%PDF-1.4\n';
     final offsets = <int>[];
@@ -75,6 +83,15 @@ Future<void> main() async {
     check(out.readAsStringSync() == 'demo invoice');
     check(await call(0) == 'ok');
     check(await call(2, 'sample password B') == 'ok');
+    final reopened = await documents({'action': 'start'});
+    check(
+      await documents({
+            'action': 'readText',
+            'token': reopened['token'],
+            'id': id,
+          }) ==
+          'demo invoice',
+    );
     var rejected = false;
     try {
       await documents({'action': 'list', 'token': token});

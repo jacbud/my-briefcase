@@ -161,3 +161,34 @@ impl Vault {
         self.save_library(&lib)
     }
 }
+
+impl Vault {
+    fn check_id(&self, id: &str) -> io::Result<()> {
+        if id.len() != 32
+            || !id.bytes().all(|c| c.is_ascii_hexdigit())
+            || !self.library()?.docs.iter().any(|d| d.id == id && !d.trash)
+        {
+            return Err(fail());
+        }
+        Ok(())
+    }
+    pub fn cache_text(&self, id: &str, text: &str) -> io::Result<()> {
+        self.check_id(id)?;
+        if text.len() > 524288 {
+            return Err(fail());
+        }
+        let aad = format!("search-v1/{id}");
+        atomic(
+            &self.root.join(format!("{id}.idx")),
+            &self.bind(aad.as_bytes(), text.as_bytes())?,
+            true,
+        )
+    }
+    pub fn read_text(&self, id: &str) -> io::Result<String> {
+        self.check_id(id)?;
+        let blob = bounded(&self.root.join(format!("{id}.idx")), 524288 + 40)?;
+        let aad = format!("search-v1/{id}");
+        let plain = self.unbind(aad.as_bytes(), &blob)?;
+        String::from_utf8(plain.to_vec()).map_err(|_| fail())
+    }
+}
