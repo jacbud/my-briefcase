@@ -153,4 +153,29 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byTooltip('Close preview'), findsOneWidget);
   });
+  testWidgets('backup publishes only after verification', (tester) async {
+    var calls = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: DocumentLibrary(
+          lock: () {},
+          request: (q) async {
+            if (q['action'] == 'saveBackup') return 'C:/snap.mbb';
+            if (q['action'] == 'backup') {
+              calls++;
+              expect(q['token'], 'sample');
+              expect(q['value'], 'C:/snap.mbb');
+              return true;
+            }
+            return {'docs': [], 'catalogs': [], 'token': 'sample'};
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Create encrypted backup'));
+    await tester.pumpAndSettle();
+    expect(calls, 1);
+    expect(find.textContaining('Backup verified'), findsOneWidget);
+  });
 }

@@ -85,7 +85,13 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
       notice = '';
     });
     try {
-      if (action == 'import') {
+      if (action == 'backup') {
+        final destination = await send('saveBackup');
+        if (!mounted || destination == null) return;
+        setState(() => notice = 'Writing and verifying encrypted backup…');
+        await send('backup', value: destination);
+        notice = 'Backup verified and saved to $destination';
+      } else if (action == 'import') {
         final files = await send('pick') as List;
         int failed = 0;
         for (final path in files) {
@@ -131,6 +137,8 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
       }
     } catch (_) {
       notice = switch (action) {
+        'backup' =>
+          'Backup failed. Choose a new filename outside the vault and check storage space and vault integrity.',
         'export' => 'Export failed. Choose a new filename outside the vault.',
         'preview' || 'pdf' =>
           'Preview unavailable. The document may be damaged or protected.',
@@ -481,6 +489,13 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
                     : () => perform('import'),
                 icon: const Icon(Icons.add),
                 label: const Text('Import'),
+              ),
+              IconButton(
+                tooltip: 'Create encrypted backup',
+                icon: const Icon(Icons.backup_outlined),
+                onPressed: busy || token.isEmpty
+                    ? null
+                    : () => perform('backup'),
               ),
               IconButton(
                 tooltip: 'Lock vault',

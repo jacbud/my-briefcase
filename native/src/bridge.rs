@@ -47,6 +47,22 @@ pub unsafe extern "C" fn briefcase_session(
         }),
         2 => Vault::unlock(path, password),
         3 => Vault::recover(path, recovery, password),
+        4 => {
+            #[derive(serde::Deserialize)]
+            struct RestoreOptions {
+                archive: String,
+                key: Option<String>,
+            }
+            let Ok(options) = serde_json::from_str::<RestoreOptions>(recovery) else {
+                return 4;
+            };
+            Vault::restore(
+                Path::new(&options.archive),
+                path,
+                password,
+                options.key.as_deref(),
+            )
+        }
         _ => return 4,
     };
     match result {
@@ -115,6 +131,37 @@ fn process(input: &[u8]) -> Option<Vec<u8>> {
     let q: Request = serde_json::from_slice(input).ok()?;
     #[cfg(windows)]
     match q.action.as_str() {
+        "saveBackup" => {
+            let time = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .ok()?
+                .as_secs();
+            return serde_json::to_vec(
+                &rfd::FileDialog::new()
+                    .set_title("Create encrypted backup outside the vault")
+                    .add_filter("MyBriefcase backup", &["mbb"])
+                    .set_file_name(format!("MyBriefcase-{time}.mbb"))
+                    .save_file(),
+            )
+            .ok();
+        }
+        "pickBackup" => {
+            return serde_json::to_vec(
+                &rfd::FileDialog::new()
+                    .set_title("Restore encrypted backup")
+                    .add_filter("MyBriefcase backup", &["mbb"])
+                    .pick_file(),
+            )
+            .ok()
+        }
+        "pickParent" => {
+            return serde_json::to_vec(
+                &rfd::FileDialog::new()
+                    .set_title("Choose parent folder for a new vault")
+                    .pick_folder(),
+            )
+            .ok()
+        }
         "pick" => {
             return serde_json::to_vec(&rfd::FileDialog::new().pick_files().unwrap_or_default())
                 .ok()
@@ -144,6 +191,10 @@ fn process(input: &[u8]) -> Option<Vec<u8>> {
         }
         "import" => {
             v.import(Path::new(&q.value)).ok()?;
+        }
+        "backup" => {
+            v.backup(Path::new(&q.value)).ok()?;
+            return Some(b"true".to_vec());
         }
         "export" => v.export(&q.id, Path::new(&q.value)).ok()?,
         "preview" => return Some(v.contents(&q.id).ok()?.to_vec()),

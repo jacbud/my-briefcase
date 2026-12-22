@@ -55,4 +55,39 @@ void main() {
     expect(calls, 2);
     expect(find.text('Unlock vault'), findsOneWidget);
   });
+  testWidgets('restore chooses a new destination and handles wrong password', (
+    tester,
+  ) async {
+    var attempts = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: VaultScreen(
+          root: 'C:/original',
+          demo: const SizedBox(),
+          documents: (q) async => q['action'] == 'pickBackup'
+              ? 'C:/backup.mbb'
+              : {'docs': [], 'catalogs': [], 'token': 'demo'},
+          call: (op, path, password, params) async {
+            expect(op, 4);
+            expect(path, 'C:/restored');
+            expect(params, contains('backup.mbb'));
+            return ++attempts == 1 ? 'invalid' : 'ok';
+          },
+        ),
+      ),
+    );
+    await tester.tap(find.text('Restore backup'));
+    await tester.pumpAndSettle();
+    expect(find.text('C:/original'), findsNothing);
+    await tester.enterText(find.byType(TextField).first, 'C:/restored');
+    for (final pass in ['wrong', 'original password']) {
+      await tester.enterText(find.byType(TextField).last, pass);
+      await tester.ensureVisible(find.text('Restore and unlock'));
+      await tester.tap(find.text('Restore and unlock'));
+      await tester.pumpAndSettle();
+      if (attempts == 1) expect(find.textContaining('damaged'), findsOneWidget);
+    }
+    expect(find.text('Import'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
 }

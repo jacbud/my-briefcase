@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:my_briefcase/search.dart';
 import 'dart:io';
 import 'package:my_briefcase/vault_bridge.dart';
@@ -99,7 +100,43 @@ Future<void> main() async {
       rejected = true;
     }
     check(rejected);
-    print('Vault and document bridge passed');
+    final archive = '${dir.path}/snapshot.mbb';
+    check(
+      await documents({
+            'action': 'backup',
+            'token': reopened['token'],
+            'value': archive,
+          }) ==
+          true,
+    );
+    check(await call(0) == 'ok');
+    for (final recover in [false, true]) {
+      final fresh = '${dir.path}/restored-$recover';
+      final options = jsonEncode({'archive': archive, if (recover) 'key': key});
+      check(
+        await vaultCall(
+              4,
+              fresh,
+              recover ? 'third sample password' : 'sample password B',
+              options,
+            ) ==
+            'ok',
+      );
+      final copy = await documents({'action': 'start'});
+      final restored = File('${dir.path}/restored-$recover.pdf');
+      await documents({
+        'action': 'export',
+        'token': copy['token'],
+        'id': updated['docs'].first['id'],
+        'value': restored.path,
+      });
+      check(
+        base64Encode(restored.readAsBytesSync()) ==
+            base64Encode(pdf.readAsBytesSync()),
+      );
+      check(await call(0) == 'ok');
+    }
+    print('Vault, document and backup bridge passed');
   } finally {
     await call(0);
     dir.deleteSync(recursive: true);

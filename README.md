@@ -16,6 +16,13 @@ PDF pages are rendered in memory on Windows. JPEG, PNG and WebP support zoom. Te
 
 Explore sample library opens synthetic documents. Demo edits reset on restart and never enter a vault.
 
+## Encrypted snapshots
+In the unlocked library, select the backup icon next to the lock. Save a new .mbb file outside the active vault, preferably on another drive. Wait for the verification message. Existing files are never replaced. Snapshots contain the vault header, an encrypted catalog and every referenced encrypted original, including Trash. Temporary files, lock files and rebuildable OCR caches are excluded.
+
+To restore, lock the app, select Restore backup and choose the snapshot. Choose a parent folder or type a fresh absolute folder path. Use the password in effect when the snapshot was made. Alternatively, select Use recovery key and supply the original recovery key and a new password. Keep a record of the destination path for later unlocks. The restored copy retains the same recovery key. Changes to the restored copy do not update the source vault.
+
+Only manual backups are included. Keep earlier working copies and test a restore before relying on an archive. A snapshot can require as much free space as the vault. Backup verification rereads all encrypted objects. An interrupted restore may leave a temporary staging folder. This preview has no independent security audit.
+
 ## Local text search
 Opening a vault queues supported existing files. New imports are indexed automatically. Search works as results arrive. Select a document to inspect up to 8,000 characters in Searchable text or retry failed extraction. Filename matches rank first. Search ignores Polish diacritics and allows one insertion, deletion or substitution for alphabetic body queries of 5–40 characters.
 

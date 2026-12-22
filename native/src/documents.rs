@@ -6,8 +6,8 @@ use std::{
     path::Path,
 };
 use zeroize::Zeroizing;
-const MAX: u64 = 64 * 1024 * 1024;
-const INDEX: u64 = 4 * 1024 * 1024;
+pub(crate) const MAX: u64 = 64 * 1024 * 1024;
+pub(crate) const INDEX: u64 = 4 * 1024 * 1024;
 const DOMAIN: &[u8] = b"MBVAULT1/library/v1";
 
 #[derive(Serialize, Deserialize, Default)]
@@ -27,7 +27,7 @@ pub struct Document {
 fn fail() -> io::Error {
     io::Error::other("Invalid library operation")
 }
-fn bounded(path: &Path, max: u64) -> io::Result<Zeroizing<Vec<u8>>> {
+pub(crate) fn bounded(path: &Path, max: u64) -> io::Result<Zeroizing<Vec<u8>>> {
     let file = File::open(path)?;
     let meta = file.metadata()?;
     if !meta.is_file() || meta.len() > max {
@@ -66,7 +66,7 @@ impl Vault {
         let raw = bounded(&path, INDEX + 40)?;
         Ok(serde_json::from_slice(&self.unbind(DOMAIN, &raw)?)?)
     }
-    fn save_library(&self, lib: &Library) -> io::Result<()> {
+    pub(crate) fn save_library(&self, lib: &Library) -> io::Result<()> {
         let bytes = Zeroizing::new(serde_json::to_vec(lib)?);
         if bytes.len() as u64 > INDEX {
             return Err(fail());

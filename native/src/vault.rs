@@ -13,13 +13,14 @@ use zeroize::Zeroizing;
 type Secret = Zeroizing<[u8; 32]>;
 const MAGIC: &[u8; 8] = b"MBVAULT1";
 // magic | salt | recovery envelope | password envelope
-const END: usize = 8 + 16 + 72 + 72;
+pub(crate) const END: usize = 8 + 16 + 72 + 72;
 const RECOVERY: &[u8] = b"MBVAULT1/recovery";
 const DATA: &[u8] = b"MBVAULT1/record";
 
 pub struct Vault {
     pub(crate) root: std::path::PathBuf,
     pub(crate) token: String,
+    pub(crate) header: [u8; END],
     key: Secret,
     _lease: File,
 }
@@ -140,6 +141,7 @@ impl Vault {
                 key,
                 _lease: guard,
                 root: path.canonicalize()?,
+                header: read_header(path)?,
                 token: hex::encode(*random::<16>()?),
             },
             Zeroizing::new(hex::encode(recovery.as_slice())),
@@ -154,6 +156,7 @@ impl Vault {
             key,
             _lease: guard,
             root: path.canonicalize()?,
+            header: read_header(path)?,
             token: hex::encode(*random::<16>()?),
         })
     }
@@ -168,6 +171,7 @@ impl Vault {
             key,
             _lease: guard,
             root: path.canonicalize()?,
+            header: read_header(path)?,
             token: hex::encode(*random::<16>()?),
         })
     }

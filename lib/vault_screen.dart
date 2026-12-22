@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'document_library.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
@@ -26,6 +27,35 @@ class _VaultScreenState extends State<VaultScreen> with WidgetsBindingObserver {
       password = TextEditingController(),
       confirm = TextEditingController(),
       keyInput = TextEditingController();
+  String archive = '', previousPath = '';
+  bool useKey = false;
+  Future<void> chooseBackup({bool parent = false}) async {
+    setState(() {
+      busy = true;
+      error = '';
+    });
+    try {
+      final chosen = await widget.documents!({
+        'action': parent ? 'pickParent' : 'pickBackup',
+      });
+      if (!mounted || chosen == null) return;
+      if (parent) {
+        path.text = '$chosen/Restored-${DateTime.now().millisecondsSinceEpoch}';
+      } else {
+        previousPath = path.text;
+        clear();
+        path.clear();
+        archive = chosen;
+        useKey = false;
+        op = 4;
+      }
+    } catch (_) {
+      error = 'Unable to open the file picker.';
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
   int op = 2;
   bool busy = false, open = false, saved = false, hidden = false;
   String error = '', code = '';
@@ -85,7 +115,11 @@ class _VaultScreenState extends State<VaultScreen> with WidgetsBindingObserver {
   Future<void> submit(int action) async {
     if (busy) return;
     if (action == 0) Navigator.of(context).popUntil((route) => route.isFirst);
-    final creating = action == 1 || action == 3;
+    final creating = action == 1 || action == 3 || (action == 4 && useKey);
+    if (action == 4 && useKey && keyInput.text.trim().isEmpty) {
+      setState(() => error = "Enter the recovery key.");
+      return;
+    }
     if (creating &&
         (password.text.runes.length < 12 || password.text != confirm.text)) {
       setState(
@@ -104,7 +138,17 @@ class _VaultScreenState extends State<VaultScreen> with WidgetsBindingObserver {
     String result;
     try {
       final dir = path.text.trim();
-      result = await widget.call(action, dir, password.text, keyInput.text);
+      result = await widget.call(
+        action,
+        dir,
+        password.text,
+        action == 4
+            ? jsonEncode({
+                'archive': archive,
+                if (useKey) 'key': keyInput.text.trim(),
+              })
+            : keyInput.text,
+      );
     } catch (_) {
       result = 'error';
     }
@@ -119,13 +163,22 @@ class _VaultScreenState extends State<VaultScreen> with WidgetsBindingObserver {
         code = result.length == 64 ? result : '';
         op = 2;
       } else {
-        error = switch (result) {
-          'invalid' => 'Check your credentials or vault integrity.',
-          'busy' => 'Folder already exists or vault is in use.',
-          'missing' => 'Vault folder or header not found.',
-          _ =>
-            'Could not access the vault. Check the folder, permissions and native library.',
-        };
+        error = action == 4
+            ? switch (result) {
+                'invalid' => 'Incorrect credentials or damaged backup.',
+                'busy' => 'Choose a new folder that does not already exist.',
+                'missing' =>
+                  'Check the backup file and destination parent folder.',
+                _ =>
+                  'Restore failed. Check the backup, destination and available space.',
+              }
+            : switch (result) {
+                'invalid' => 'Check your credentials or vault integrity.',
+                'busy' => 'Folder already exists or vault is in use.',
+                'missing' => 'Vault folder or header not found.',
+                _ =>
+                  'Could not access the vault. Check the folder, permissions and native library.',
+              };
       }
     });
     resetTimer();
@@ -185,60 +238,118 @@ class _VaultScreenState extends State<VaultScreen> with WidgetsBindingObserver {
                       ),
                       const SizedBox(height: 18),
                       if (!open) ...[
-                        SegmentedButton<int>(
-                          segments: const [
-                            ButtonSegment(value: 2, label: Text('Unlock')),
-                            ButtonSegment(value: 1, label: Text('Create')),
-                            ButtonSegment(value: 3, label: Text('Recover')),
-                          ],
-                          selected: {op},
-                          onSelectionChanged: busy
-                              ? null
-                              : (s) => setState(() {
-                                  clear();
-                                  op = s.first;
-                                  error = '';
-                                }),
-                        ),
-                        const SizedBox(height: 16),
-                        field(
-                          op == 1 ? 'New vault folder' : 'Vault folder',
-                          path,
-                          secret: false,
-                        ),
-                        if (op == 3) field('Recovery key', keyInput),
-                        field(
-                          op == 2
-                              ? 'Master password'
-                              : 'New password (12+ characters)',
-                          password,
-                        ),
-                        if (op != 2) field('Confirm password', confirm),
-                        FilledButton(
-                          onPressed: busy ? null : () => submit(op),
-                          child: Text(
-                            [
-                              '',
-                              'Create vault',
-                              'Unlock vault',
-                              'Reset password',
-                            ][op],
+                        if (op == 4) ...[
+                          Text(
+                            'Restore encrypted backup',
+                            style: Theme.of(context).textTheme.titleLarge,
                           ),
-                        ),
-                        TextButton(
-                          onPressed: busy
-                              ? null
-                              : () {
-                                  clear();
-                                  Navigator.push(
-                                    context,
-                                    MaterialPageRoute(
-                                      builder: (_) => widget.demo,
-                                    ),
-                                  );
-                                },
-                          child: const Text('Explore sample library'),
-                        ),
+                          Text(archive),
+                          const Text(
+                            'A new vault will be created. Use the password from the time of backup or reset it with your recovery key.',
+                          ),
+                          TextButton.icon(
+                            onPressed: busy
+                                ? null
+                                : () => chooseBackup(parent: true),
+                            icon: const Icon(Icons.folder_open),
+                            label: const Text('Choose parent folder'),
+                          ),
+                          field('New vault folder', path, secret: false),
+                          CheckboxListTile(
+                            value: useKey,
+                            onChanged: busy
+                                ? null
+                                : (v) => setState(() {
+                                    clear();
+                                    useKey = v!;
+                                  }),
+                            title: const Text('Use recovery key'),
+                          ),
+                          if (useKey) field('Recovery key', keyInput),
+                          field(
+                            useKey
+                                ? 'New password (12+ characters)'
+                                : 'Backup password',
+                            password,
+                          ),
+                          if (useKey) field('Confirm password', confirm),
+                          FilledButton(
+                            onPressed: busy ? null : () => submit(4),
+                            child: const Text('Restore and unlock'),
+                          ),
+                          TextButton(
+                            onPressed: busy
+                                ? null
+                                : () => setState(() {
+                                    clear();
+                                    path.text = previousPath;
+                                    op = 2;
+                                    error = '';
+                                  }),
+                            child: const Text('Cancel'),
+                          ),
+                        ] else ...[
+                          SegmentedButton<int>(
+                            segments: const [
+                              ButtonSegment(value: 2, label: Text('Unlock')),
+                              ButtonSegment(value: 1, label: Text('Create')),
+                              ButtonSegment(value: 3, label: Text('Recover')),
+                            ],
+                            selected: {op},
+                            onSelectionChanged: busy
+                                ? null
+                                : (s) => setState(() {
+                                    clear();
+                                    op = s.first;
+                                    error = '';
+                                  }),
+                          ),
+                          const SizedBox(height: 16),
+                          field(
+                            op == 1 ? 'New vault folder' : 'Vault folder',
+                            path,
+                            secret: false,
+                          ),
+                          if (op == 3) field('Recovery key', keyInput),
+                          field(
+                            op == 2
+                                ? 'Master password'
+                                : 'New password (12+ characters)',
+                            password,
+                          ),
+                          if (op != 2) field('Confirm password', confirm),
+                          FilledButton(
+                            onPressed: busy ? null : () => submit(op),
+                            child: Text(
+                              [
+                                '',
+                                'Create vault',
+                                'Unlock vault',
+                                'Reset password',
+                              ][op],
+                            ),
+                          ),
+                          TextButton(
+                            onPressed: busy
+                                ? null
+                                : () {
+                                    clear();
+                                    Navigator.push(
+                                      context,
+                                      MaterialPageRoute(
+                                        builder: (_) => widget.demo,
+                                      ),
+                                    );
+                                  },
+                            child: const Text('Explore sample library'),
+                          ),
+                          if (widget.documents != null)
+                            TextButton.icon(
+                              onPressed: busy ? null : () => chooseBackup(),
+                              icon: const Icon(Icons.restore),
+                              label: const Text('Restore backup'),
+                            ),
+                        ],
                         const Text(
                           'Preview build · Use test files only. Keep your originals and recovery key separate.',
                           textAlign: TextAlign.center,
