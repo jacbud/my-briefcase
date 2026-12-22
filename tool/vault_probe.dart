@@ -126,6 +126,17 @@ Future<void> main() async {
     check(
       approved['docs'].last['details']['title'] == 'Reviewed electricity bill',
     );
+    Future<dynamic> prefs(String action, String key, String value) => documents(
+      {'action': action, 'id': key, 'value': value, 'token': reopened['token']},
+    );
+    await prefs('create', '', 'Household');
+    await prefs('pin', '', 'Household');
+    await prefs('favorite', id, '');
+    await prefs(
+      'saveSearch',
+      'House bills',
+      jsonEncode({'favorite': '1', 'tag': 'house'}),
+    );
     final archive = '${dir.path}/snapshot.mbb';
     check(
       await documents({
@@ -150,6 +161,9 @@ Future<void> main() async {
       );
       final copy = await documents({'action': 'start'});
       check(copy['docs'].last['details']['fields']['Account'] == 'A-402');
+      check(copy['docs'].last['favorite'] == true);
+      check(copy['pins'].single == 'Household');
+      check(copy['searches']['House bills']['tag'] == 'house');
       check(copy['entities']['home']['name'] == 'Apartment');
       check(copy['templates']['Utilities']['Account'] == 'Text');
       final restored = File('${dir.path}/restored-$recover.pdf');

@@ -1,8 +1,10 @@
+﻿import 'dart:typed_data' show Endian;
+import 'filters.dart';
 import 'review_sheet.dart';
 import 'search.dart';
 import 'full_preview.dart';
 import 'dart:convert';
-import 'dart:typed_data';
+import 'package:flutter/services.dart';
 import 'package:flutter/material.dart';
 
 typedef LibraryCall = Future<dynamic> Function(Map<String, dynamic>);
@@ -16,15 +18,24 @@ class DocumentLibrary extends StatefulWidget {
 }
 
 class _DocumentLibraryState extends State<DocumentLibrary> {
-  final search = TextEditingController(), name = TextEditingController();
-  bool inbox = false;
+  final search = TextEditingController();
+  final searchFocus = FocusNode();
+  bool home = true;
+  Criteria filters = {};
+  List pins = [];
+  Map searches = {};
+  String? activeSearch;
+  bool get inbox => filters.containsKey('pending');
+  bool get starred => filters.containsKey('favorite');
+  int get awaiting =>
+      docs.where((d) => d['pending'] == true && !d['trash']).length;
   Map templates = {}, entities = {};
-  String? entityFilter;
+
   List docs = [], catalogs = [];
   String token = '', notice = '', query = '';
-  String? catalog;
+  String? get catalog => filters['catalog'];
   bool expanded = false;
-  bool trash = false, busy = false, adding = false, confirmDelete = false;
+  bool trash = false, busy = false, confirmDelete = false;
   Map? selected;
   Uint8List? bytes;
   late final queue = TextQueue(widget.request, () {
@@ -43,7 +54,7 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
     PaintingBinding.instance.imageCache.clearLiveImages();
     queue.dispose();
     search.dispose();
-    name.dispose();
+    searchFocus.dispose();
     super.dispose();
   }
 
@@ -54,23 +65,31 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
     page = pages = 0;
   }
 
-  void browse(String? value, {bool deleted = false}) {
+  void browse(
+    String? value, {
+    bool deleted = false,
+    bool start = false,
+    Criteria? criteria,
+    String? saved,
+  }) {
     setState(() {
       clearSelection();
       trash = deleted;
-      inbox = false;
-      entityFilter = null;
-      catalog = value;
-      query = '';
-      search.clear();
+      home = start;
+      filters = {if (value != null) 'catalog': value, ...?criteria};
+      activeSearch = saved;
+      query = filters.remove('query') ?? '';
+      search.text = query;
       confirmDelete = false;
-      adding = false;
+
       notice = '';
     });
   }
 
   void update(Map data) {
     docs = data['docs'];
+    pins = data['pins'] ?? [];
+    searches = data['searches'] ?? {};
     templates = data['templates'] ?? {};
     entities = data['entities'] ?? {};
     catalogs = data['catalogs'];
@@ -139,7 +158,6 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
         clearSelection();
         if (action == 'create') {
           browse(value!.trim());
-          name.clear();
         }
         if (action == 'deleteCatalog') browse(null);
       }
@@ -442,16 +460,464 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
     );
   }
 
+  bool get wide => MediaQuery.sizeOf(context).width >= 960;
+  bool get dashboard => home && query.isEmpty;
+  Criteria get criteria => {...filters, if (query.isNotEmpty) 'query': query};
+  String get heading =>
+      activeSearch ??
+      (trash
+          ? 'Trash'
+          : dashboard
+          ? 'Home'
+          : query.isNotEmpty
+          ? 'Search results'
+          : inbox
+          ? 'Inbox'
+          : starred
+          ? 'Favorites'
+          : catalog == ''
+          ? 'Unfiled'
+          : catalog ?? 'All documents');
+  void openSaved(String key) =>
+      browse(null, criteria: Criteria.from(searches[key]), saved: key);
+
+  Future<void> preference(
+    String action, {
+    String id = '',
+    String value = '',
+  }) async {
+    if (busy) return;
+    setState(() {
+      busy = true;
+      notice = '';
+    });
+    try {
+      final result = await widget.request({
+        'action': action,
+        'id': id,
+        'token': token,
+        'value': value,
+      });
+      if (!mounted) return;
+      setState(() {
+        update(result);
+        if (action == 'saveSearch') {
+          activeSearch = id;
+          home = false;
+          notice = 'Search saved';
+        }
+        if (action == 'removeSearch' && activeSearch == id) activeSearch = null;
+      });
+    } catch (_) {
+      if (mounted)
+        notice = action == 'saveSearch'
+            ? 'Could not save search. Choose a unique name.'
+            : 'Could not save this change.';
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Future<void> saveSearch() async {
+    var label = '';
+    final result = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Save search'),
+        content: TextField(
+          autofocus: true,
+          maxLength: 80,
+          decoration: const InputDecoration(labelText: 'Collection name'),
+          onChanged: (v) => label = v.trim(),
+          onSubmitted: (v) {
+            if (v.trim().isNotEmpty) Navigator.pop(ctx, v.trim());
+          },
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () {
+              if (label.isNotEmpty) Navigator.pop(ctx, label);
+            },
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+    if (mounted && result != null)
+      await preference('saveSearch', id: result, value: jsonEncode(criteria));
+  }
+
+  Future<void> removeSaved(String key) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Remove “' + key + '”?'),
+        content: const Text('All documents will stay in the vault.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Remove'),
+          ),
+        ],
+      ),
+    );
+    if (mounted && ok == true) await preference('removeSearch', id: key);
+  }
+
+  Future<void> filter() async {
+    final spec = await chooseFilters(
+      context,
+      filters,
+      docs,
+      catalogs,
+      entities,
+      templates,
+    );
+    if (spec != null && mounted)
+      browse(null, criteria: {...spec, 'query': query});
+  }
+
+  Future<void> newCatalog() async {
+    var label = '';
+    final result = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('New catalog'),
+        content: TextField(
+          autofocus: true,
+          maxLength: 80,
+          decoration: const InputDecoration(labelText: 'Catalog name'),
+          onChanged: (v) => label = v.trim(),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () {
+              if (label.isNotEmpty) Navigator.pop(ctx, label);
+            },
+            child: const Text('Create'),
+          ),
+        ],
+      ),
+    );
+    if (mounted && result != null) await perform('create', value: result);
+  }
+
+  List<({String label, IconData icon, VoidCallback tap, bool active})>
+  get destinations => [
+    (
+      label: 'Home',
+      icon: Icons.home_outlined,
+      tap: () => browse(null, start: true),
+      active: dashboard,
+    ),
+    (
+      label: 'All documents',
+      icon: Icons.description_outlined,
+      tap: () => browse(null),
+      active: !home && !trash && filters.isEmpty && query.isEmpty,
+    ),
+    (
+      label: 'Inbox ($awaiting)',
+      icon: Icons.inbox_outlined,
+      tap: () => browse(null, criteria: {'pending': '1'}),
+      active: inbox,
+    ),
+    (
+      label: 'Favorites',
+      icon: Icons.star_outline,
+      tap: () => browse(null, criteria: {'favorite': '1'}),
+      active: starred,
+    ),
+    (
+      label: 'Trash',
+      icon: Icons.delete_outline,
+      tap: () => browse(null, deleted: true),
+      active: trash,
+    ),
+  ];
+  Widget sidebar() {
+    Widget item(
+      String label,
+      IconData icon,
+      VoidCallback tap,
+      bool on, {
+      Widget? trailing,
+    }) => ListTile(
+      dense: true,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+      selected: on,
+      selectedTileColor: const Color(0xff12634f),
+      selectedColor: Colors.white,
+      iconColor: Colors.white70,
+      textColor: Colors.white,
+      leading: Icon(icon, size: 20),
+      title: Text(label, overflow: TextOverflow.ellipsis),
+      trailing: trailing,
+      onTap: tap,
+    );
+    Widget section(String label) => Padding(
+      padding: const EdgeInsets.fromLTRB(12, 20, 0, 8),
+      child: Text(
+        label,
+        style: const TextStyle(
+          color: Color(0xffb5c5d5),
+          fontWeight: FontWeight.w600,
+          fontSize: 12,
+          letterSpacing: 1.2,
+        ),
+      ),
+    );
+    return Material(
+      color: const Color(0xff102338),
+      child: SizedBox(
+        width: 238,
+        child: IgnorePointer(
+          ignoring: busy,
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(12, 12, 12, 32),
+            children: [
+              for (final d in destinations)
+                item(d.label, d.icon, d.tap, d.active && activeSearch == null),
+              section('CATALOGS'),
+              item(
+                'Unfiled',
+                Icons.folder_open_outlined,
+                () => browse(''),
+                catalog == '',
+              ),
+              for (final c in catalogs)
+                item(
+                  c,
+                  Icons.folder_outlined,
+                  () => browse(c),
+                  catalog == c && activeSearch == null,
+                  trailing: pins.contains(c)
+                      ? const Icon(Icons.push_pin, size: 15)
+                      : null,
+                ),
+              item(
+                'New catalog',
+                Icons.create_new_folder_outlined,
+                newCatalog,
+                false,
+              ),
+              if (searches.isNotEmpty) section('SMART COLLECTIONS'),
+              for (final key in searches.keys)
+                item(
+                  key,
+                  Icons.bookmark_border,
+                  () => openSaved(key),
+                  activeSearch == key,
+                  trailing: IconButton(
+                    tooltip: 'Remove saved search',
+                    onPressed: () => removeSaved(key),
+                    icon: const Icon(Icons.close, size: 16),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget compactNav() => Column(
+    children: [
+      SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          children: [
+            for (final d in destinations.take(3))
+              TextButton(onPressed: d.tap, child: Text(d.label)),
+          ],
+        ),
+      ),
+      Wrap(
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          for (final d in destinations.skip(3))
+            TextButton(onPressed: d.tap, child: Text(d.label)),
+          PopupMenuButton<String>(
+            tooltip: 'Catalogs',
+            onSelected: (key) {
+              if (key == 'new') {
+                newCatalog();
+              } else {
+                browse(key.substring(1));
+              }
+            },
+            itemBuilder: (_) => [
+              for (final c in ['', ...catalogs])
+                PopupMenuItem(
+                  value: '/' + c,
+                  child: Text(c == '' ? 'Unfiled' : c),
+                ),
+              const PopupMenuItem(value: 'new', child: Text('New catalog')),
+            ],
+            icon: const Icon(Icons.folder_outlined),
+          ),
+          if (searches.isNotEmpty)
+            PopupMenuButton<String>(
+              tooltip: 'Smart collections',
+              onSelected: openSaved,
+              itemBuilder: (_) => [
+                for (final key in searches.keys)
+                  PopupMenuItem(value: key, child: Text(key)),
+              ],
+              icon: const Icon(Icons.bookmarks_outlined),
+            ),
+        ],
+      ),
+    ],
+  );
+  Widget sectionTitle(String value) => Text(
+    value,
+    style: const TextStyle(
+      fontFamily: 'Georgia',
+      fontSize: 21,
+      color: Color(0xff102338),
+      fontWeight: FontWeight.bold,
+    ),
+  );
+  Widget homePanel() => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      if (awaiting > 0)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 16),
+          child: Material(
+            color: const Color(0xffdef2e7),
+            borderRadius: BorderRadius.circular(14),
+            child: ListTile(
+              leading: const Icon(
+                Icons.inbox_outlined,
+                color: Color(0xff066348),
+              ),
+              title: Text(
+                awaiting == 1
+                    ? '1 document to review'
+                    : '$awaiting documents to review',
+              ),
+              trailing: const Icon(Icons.arrow_forward),
+              onTap: destinations[2].tap,
+            ),
+          ),
+        ),
+      sectionTitle('Pinned catalogs'),
+      const SizedBox(height: 10),
+      if (pins.isEmpty)
+        Wrap(
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            TextButton.icon(
+              onPressed: catalogs.isEmpty ? newCatalog : () => pinPicker(),
+              icon: const Icon(Icons.add),
+              label: Text(catalogs.isEmpty ? 'New catalog' : 'Pin a catalog'),
+            ),
+          ],
+        )
+      else
+        Wrap(
+          spacing: 10,
+          runSpacing: 8,
+          children: [
+            for (final c in pins)
+              OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  backgroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 18,
+                    vertical: 16,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                icon: const Icon(Icons.folder_outlined),
+                label: Text(
+                  c +
+                      '  ·  ' +
+                      docs
+                          .where((d) => !d['trash'] && d['catalog'] == c)
+                          .length
+                          .toString(),
+                ),
+                onPressed: () => browse(c),
+              ),
+            if (pins.length < catalogs.length)
+              IconButton(
+                tooltip: 'Pin a catalog',
+                onPressed: pinPicker,
+                icon: const Icon(Icons.add),
+              ),
+          ],
+        ),
+      const SizedBox(height: 16),
+      sectionTitle('Recent documents'),
+      const SizedBox(height: 8),
+    ],
+  );
+  Future<void> pinPicker() async {
+    final choice = await showDialog<String>(
+      context: context,
+      builder: (ctx) => SimpleDialog(
+        title: const Text('Pin a catalog'),
+        children: [
+          for (final c in catalogs.where((v) => !pins.contains(v)))
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(ctx, c),
+              child: Text(c),
+            ),
+        ],
+      ),
+    );
+    if (mounted && choice != null) await preference('pin', value: choice);
+  }
+
+  String describe(String key, String value) => switch (key) {
+    'pending' => 'Awaiting review',
+    'favorite' => 'Starred',
+    'entity' => entities[value]?['name'] ?? 'Related entity',
+    'catalog' => value.isEmpty ? 'Unfiled' : value,
+    'dateField' => value,
+    'from' => 'From ' + value,
+    'until' => 'Through ' + value,
+    'min' => 'Minimum ' + value,
+    'max' => 'Maximum ' + value,
+    _ => value,
+  };
+  void focusSearch() {
+    if (busy) return;
+    if (selected != null) browse(null);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      searchFocus.requestFocus();
+      search.selection = TextSelection(
+        baseOffset: 0,
+        extentOffset: search.text.length,
+      );
+    });
+    WidgetsBinding.instance.scheduleFrame();
+  }
+
   Widget library() {
     final visible = <dynamic>[];
     final hits = <String, MatchInfo>{};
     for (final d in docs) {
-      if (d['trash'] != trash || (catalog != null && catalog != d['catalog']))
-        continue;
-      if (inbox && d['pending'] != true) continue;
-      if (entityFilter != null &&
-          d['details']?['links']?.contains(entityFilter) != true)
-        continue;
+      if (d['trash'] != trash || !matchesFilters(d, filters)) continue;
       final id = d['id'];
       final hit = matchText(
         trash ? d['name'] : [displayTitle(d), d['name']].join(' '),
@@ -463,171 +929,223 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
         visible.add(d);
         hits[id] = hit;
       }
+      if (dashboard && visible.length == 6) break;
     }
     if (query.isNotEmpty)
       visible.sort(
         (a, b) => hits[b['id']]!.score.compareTo(hits[a['id']]!.score),
       );
+    final pinned = pins.contains(catalog);
     return Column(
       children: [
         Padding(
-          padding: const EdgeInsets.all(16),
-          child: TextField(
-            controller: search,
-            onChanged: (v) => setState(() => query = v.trim().toLowerCase()),
-            decoration: InputDecoration(
-              prefixIcon: Icon(Icons.search),
-              hintText: trash
-                  ? 'Search filenames'
-                  : 'Search names, catalogs and document text',
-            ),
+          padding: EdgeInsets.fromLTRB(wide ? 28 : 12, 16, 12, 6),
+          child: Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: search,
+                  focusNode: searchFocus,
+                  onChanged: (v) => setState(() {
+                    query = v.trim().toLowerCase();
+                    activeSearch = null;
+                  }),
+                  decoration: InputDecoration(
+                    prefixIcon: const Icon(Icons.search),
+                    hintText: trash ? 'Search filenames' : 'Search documents',
+                    suffixIcon: query.isEmpty
+                        ? null
+                        : IconButton(
+                            tooltip: 'Clear search',
+                            onPressed: () {
+                              search.clear();
+                              setState(() {
+                                query = '';
+                                activeSearch = null;
+                              });
+                            },
+                            icon: const Icon(Icons.clear),
+                          ),
+                  ),
+                ),
+              ),
+              if (!trash)
+                IconButton(
+                  tooltip: 'Filters',
+                  onPressed: filter,
+                  icon: const Icon(Icons.tune),
+                ),
+              if (!trash && criteria.isNotEmpty)
+                IconButton(
+                  tooltip: 'Save search',
+                  onPressed: saveSearch,
+                  icon: const Icon(Icons.bookmark_add_outlined),
+                ),
+            ],
           ),
         ),
+        if (!wide) compactNav(),
         if (queue.active != null)
           Text(
             'Indexing locally · ' +
                 (queue.pending.length + 1).toString() +
                 ' remaining',
           ),
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Row(
-            children: [
-              const SizedBox(width: 16),
-              Padding(
-                padding: const EdgeInsets.only(right: 8),
-                child: ChoiceChip(
-                  label: Text(
-                    'Inbox (' +
-                        docs
-                            .where(
-                              (d) =>
-                                  d['pending'] == true && d['trash'] == false,
-                            )
-                            .length
-                            .toString() +
-                        ')',
-                  ),
-                  selected: inbox,
-                  onSelected: (_) {
-                    browse(null);
-                    setState(() => inbox = true);
-                  },
-                ),
-              ),
-              for (final c in [null, '', ...catalogs])
-                Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: ChoiceChip(
-                    label: Text(c == '' ? 'Unfiled' : c ?? 'All documents'),
-                    selected:
-                        !inbox &&
-                        !trash &&
-                        entityFilter == null &&
-                        catalog == c,
-                    onSelected: (_) => browse(c),
-                  ),
-                ),
-              const SizedBox(width: 16),
-            ],
-          ),
-        ),
-        Wrap(
-          children: [
-            ChoiceChip(
-              label: const Text('Trash'),
-              selected: trash,
-              onSelected: (_) => browse(null, deleted: true),
-            ),
-            TextButton.icon(
-              onPressed: () => setState(() => adding = !adding),
-              icon: const Icon(Icons.create_new_folder_outlined),
-              label: const Text('New catalog'),
-            ),
-            if (entities.isNotEmpty)
-              PopupMenuButton<String>(
-                tooltip: 'Filter by entity',
-                onSelected: (id) {
-                  browse(null);
-                  setState(() => entityFilter = id);
-                },
-                itemBuilder: (_) => [
-                  for (final id in entities.keys)
-                    PopupMenuItem(
-                      value: id,
-                      child: Text(
-                        [
-                          entities[id]['name'],
-                          entities[id]['kind'],
-                        ].join(' · '),
+        Expanded(
+          child: ListView.builder(
+            key: ValueKey([heading, catalog, trash].join('/')),
+            padding: EdgeInsets.fromLTRB(wide ? 28 : 16, 8, wide ? 28 : 16, 28),
+            itemCount: visible.length + 2,
+            itemBuilder: (_, i) {
+              if (i == 0)
+                return dashboard
+                    ? homePanel()
+                    : Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Expanded(child: sectionTitle(heading)),
+                              if (!wide && activeSearch != null)
+                                IconButton(
+                                  tooltip: 'Remove saved search',
+                                  onPressed: () => removeSaved(activeSearch!),
+                                  icon: const Icon(
+                                    Icons.bookmark_remove_outlined,
+                                  ),
+                                ),
+                              if (catalog != null && catalog != '') ...[
+                                IconButton(
+                                  tooltip: pinned
+                                      ? 'Unpin catalog'
+                                      : 'Pin catalog',
+                                  onPressed: () =>
+                                      preference('pin', value: catalog!),
+                                  icon: Icon(
+                                    pinned
+                                        ? Icons.push_pin
+                                        : Icons.push_pin_outlined,
+                                  ),
+                                ),
+                                IconButton(
+                                  tooltip: 'Delete catalog',
+                                  onPressed: () => setState(
+                                    () => confirmDelete = !confirmDelete,
+                                  ),
+                                  icon: const Icon(Icons.delete_outline),
+                                ),
+                              ],
+                            ],
+                          ),
+                          if (confirmDelete)
+                            Wrap(
+                              children: [
+                                TextButton(
+                                  onPressed: () =>
+                                      perform('deleteCatalog', value: catalog),
+                                  child: const Text(
+                                    'Delete catalog and its saved searches. Keep documents in Unfiled.',
+                                  ),
+                                ),
+                                TextButton(
+                                  onPressed: () =>
+                                      setState(() => confirmDelete = false),
+                                  child: const Text('Cancel'),
+                                ),
+                              ],
+                            ),
+                          Wrap(
+                            spacing: 6,
+                            children: [
+                              for (final e in filters.entries)
+                                InputChip(
+                                  label: Text(describe(e.key, e.value)),
+                                  onDeleted: () => setState(() {
+                                    filters.remove(e.key);
+                                    activeSearch = null;
+                                    confirmDelete = false;
+                                  }),
+                                ),
+                            ],
+                          ),
+                          Text(
+                            visible.length == 1
+                                ? '1 document'
+                                : '${visible.length} documents',
+                          ),
+                        ],
+                      );
+              if (i > visible.length)
+                return visible.isEmpty
+                    ? Padding(
+                        padding: const EdgeInsets.all(24),
+                        child: Center(
+                          child: Text(
+                            busy
+                                ? 'Loading…'
+                                : trash
+                                ? 'Trash is empty'
+                                : criteria.isNotEmpty
+                                ? 'No matching documents'
+                                : 'Import a document to get started.',
+                          ),
+                        ),
+                      )
+                    : dashboard
+                    ? TextButton(
+                        onPressed: () => browse(null),
+                        child: const Text('View all documents'),
+                      )
+                    : const SizedBox.shrink();
+              final d = visible[i - 1];
+              final star = d['favorite'] == true;
+              return Column(
+                children: [
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: Container(
+                      width: 40,
+                      height: 44,
+                      decoration: BoxDecoration(
+                        color: const Color(0xffe6eee9),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Icon(
+                        d['name'].toLowerCase().endsWith('.pdf')
+                            ? Icons.picture_as_pdf_outlined
+                            : Icons.description_outlined,
+                        color: const Color(0xff175849),
                       ),
                     ),
+                    title: Text(
+                      displayTitle(d),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                    subtitle: snippet(d, hits[d['id']]!),
+                    trailing: trash
+                        ? const Icon(Icons.chevron_right)
+                        : IconButton(
+                            tooltip: star
+                                ? 'Remove from favorites'
+                                : 'Add to favorites',
+                            onPressed: () =>
+                                preference('favorite', id: d['id']),
+                            icon: Icon(
+                              star ? Icons.star : Icons.star_border,
+                              color: star
+                                  ? const Color(0xffae701e)
+                                  : const Color(0xff61716e),
+                            ),
+                          ),
+                    onTap: () => select(d),
+                  ),
+                  const Divider(height: 1),
                 ],
-                child: Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: Text(
-                    entityFilter == null
-                        ? 'Related entities ▾'
-                        : entities[entityFilter]['name'],
-                  ),
-                ),
-              ),
-            if (catalog != null && catalog != '')
-              TextButton(
-                onPressed: () => setState(() => confirmDelete = !confirmDelete),
-                child: const Text('Delete catalog'),
-              ),
-          ],
-        ),
-        if (adding)
-          Padding(
-            padding: const EdgeInsets.all(12),
-            child: Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    controller: name,
-                    decoration: InputDecoration(labelText: 'Catalog name'),
-                  ),
-                ),
-                TextButton(
-                  onPressed: () => perform('create', value: name.text),
-                  child: const Text('Create'),
-                ),
-              ],
-            ),
+              );
+            },
           ),
-        if (confirmDelete)
-          TextButton(
-            onPressed: () => perform('deleteCatalog', value: catalog),
-            child: const Text('Confirm deletion and keep files in Unfiled'),
-          ),
-        Expanded(
-          child: visible.isEmpty
-              ? Center(
-                  child: Text(
-                    busy
-                        ? 'Loading…'
-                        : trash
-                        ? 'Trash is empty'
-                        : query.isNotEmpty
-                        ? 'No matching documents'
-                        : 'No documents here yet.',
-                  ),
-                )
-              : ListView.builder(
-                  itemCount: visible.length,
-                  itemBuilder: (context, i) {
-                    final d = visible[i];
-                    return ListTile(
-                      leading: const Icon(Icons.description_outlined),
-                      title: Text(displayTitle(d)),
-                      subtitle: snippet(d, hits[d['id']]!),
-                      trailing: const Icon(Icons.chevron_right),
-                      onTap: () => select(d),
-                    );
-                  },
-                ),
         ),
       ],
     );
@@ -647,48 +1165,66 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
           busy: busy,
           notice: notice,
         )
-      : Scaffold(
-          appBar: AppBar(
-            backgroundColor: const Color(0xff102338),
-            foregroundColor: Colors.white,
-            title: const Text('MyBriefcase'),
-            actions: [
-              FilledButton.icon(
-                onPressed: busy || token.isEmpty
-                    ? null
-                    : () => perform('import'),
-                icon: const Icon(Icons.add),
-                label: const Text('Import'),
+      : CallbackShortcuts(
+          bindings: {
+            const SingleActivator(LogicalKeyboardKey.keyK, control: true):
+                focusSearch,
+            const SingleActivator(LogicalKeyboardKey.keyK, meta: true):
+                focusSearch,
+          },
+          child: Focus(
+            autofocus: true,
+            child: Scaffold(
+              appBar: AppBar(
+                backgroundColor: const Color(0xff102338),
+                foregroundColor: Colors.white,
+                title: const Text('MyBriefcase'),
+                actions: [
+                  FilledButton.icon(
+                    onPressed: busy || token.isEmpty
+                        ? null
+                        : () => perform('import'),
+                    icon: const Icon(Icons.add),
+                    label: const Text('Import'),
+                  ),
+                  IconButton(
+                    tooltip: 'Create encrypted backup',
+                    icon: const Icon(Icons.backup_outlined),
+                    onPressed: busy || token.isEmpty
+                        ? null
+                        : () => perform('backup'),
+                  ),
+                  IconButton(
+                    tooltip: 'Lock vault',
+                    onPressed: widget.lock,
+                    icon: const Icon(Icons.lock_outline),
+                  ),
+                ],
               ),
-              IconButton(
-                tooltip: 'Create encrypted backup',
-                icon: const Icon(Icons.backup_outlined),
-                onPressed: busy || token.isEmpty
-                    ? null
-                    : () => perform('backup'),
-              ),
-              IconButton(
-                tooltip: 'Lock vault',
-                onPressed: widget.lock,
-                icon: const Icon(Icons.lock_outline),
-              ),
-            ],
-          ),
-          body: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 1040),
-              child: Column(
+              body: Row(
                 children: [
-                  if (busy) const LinearProgressIndicator(),
-                  if (notice.isNotEmpty)
-                    Padding(
-                      padding: const EdgeInsets.all(8),
-                      child: Text(notice),
-                    ),
+                  if (wide) sidebar(),
                   Expanded(
-                    child: IgnorePointer(
-                      ignoring: busy,
-                      child: selected == null ? library() : detail(),
+                    child: Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 1040),
+                        child: Column(
+                          children: [
+                            if (busy) const LinearProgressIndicator(),
+                            if (notice.isNotEmpty)
+                              Padding(
+                                padding: const EdgeInsets.all(8),
+                                child: Text(notice),
+                              ),
+                            Expanded(
+                              child: IgnorePointer(
+                                ignoring: busy,
+                                child: selected == null ? library() : detail(),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
                   ),
                 ],

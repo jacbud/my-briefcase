@@ -210,7 +210,7 @@ fn process(input: &[u8]) -> Option<Vec<u8>> {
     }
     let lib = v.library().ok()?;
     serde_json::to_vec(
-        &serde_json::json!({"token":v.token,"catalogs":lib.catalogs,"docs":lib.docs,"templates":lib.templates,"entities":lib.entities}),
+        &serde_json::json!({"token":v.token,"catalogs":lib.catalogs,"docs":lib.docs,"templates":lib.templates,"entities":lib.entities,"pins":lib.pins,"searches":lib.searches}),
     )
     .ok()
 }

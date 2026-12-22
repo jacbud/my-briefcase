@@ -1,5 +1,6 @@
 use crate::vault::{random, Vault};
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use std::{
     fs::{self, File},
     io::{self, Read, Write},
@@ -13,6 +14,10 @@ const DOMAIN: &[u8] = b"MBVAULT1/library/v1";
 #[derive(Serialize, Deserialize, Default)]
 pub struct Library {
     #[serde(default)]
+    pub pins: Vec<String>,
+    #[serde(default)]
+    pub searches: BTreeMap<String, BTreeMap<String, String>>,
+    #[serde(default)]
     pub templates: crate::review::Templates,
     #[serde(default)]
     pub entities: crate::review::Entities,
@@ -21,6 +26,8 @@ pub struct Library {
 }
 #[derive(Serialize, Deserialize)]
 pub struct Document {
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub favorite: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub pending: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -111,6 +118,7 @@ impl Vault {
                 size: bytes.len() as u64,
                 catalog: String::new(),
                 trash: false,
+                favorite: false,
                 pending: true,
                 details: None,
             },
@@ -147,11 +155,72 @@ impl Vault {
         let catalog = catalog.trim();
         let exists = lib.catalogs.iter().any(|c| c == catalog);
         match action {
+            "favorite" => {
+                let doc = lib
+                    .docs
+                    .iter_mut()
+                    .find(|d| d.id == id && !d.trash)
+                    .ok_or_else(fail)?;
+                doc.favorite = !doc.favorite;
+            }
+            "pin" if exists => {
+                if let Some(i) = lib.pins.iter().position(|p| p == catalog) {
+                    lib.pins.remove(i);
+                } else {
+                    lib.pins.push(catalog.to_string());
+                }
+            }
+            "removeSearch" => {
+                lib.searches.remove(id).ok_or_else(fail)?;
+            }
+            "saveSearch" => {
+                let spec: BTreeMap<String, String> = serde_json::from_str(catalog)?;
+                if id.trim().is_empty()
+                    || id.chars().count() > 80
+                    || lib
+                        .searches
+                        .keys()
+                        .any(|k| k.to_lowercase() == id.trim().to_lowercase())
+                    || spec.is_empty()
+                    || spec.iter().any(|(k, v)| {
+                        v.len() > 2048
+                            || !matches!(
+                                k.as_str(),
+                                "query"
+                                    | "catalog"
+                                    | "kind"
+                                    | "tag"
+                                    | "entity"
+                                    | "format"
+                                    | "from"
+                                    | "until"
+                                    | "dateField"
+                                    | "min"
+                                    | "max"
+                                    | "currency"
+                                    | "favorite"
+                                    | "pending"
+                            )
+                    })
+                    || spec
+                        .get("catalog")
+                        .is_some_and(|c| !c.is_empty() && !lib.catalogs.contains(c))
+                    || spec
+                        .get("entity")
+                        .is_some_and(|k| !lib.entities.contains_key(k))
+                {
+                    return Err(fail());
+                }
+                lib.searches.insert(id.trim().to_owned(), spec);
+            }
             "approve" => lib.approve(id, catalog)?,
             "create" if !exists && !catalog.is_empty() && catalog.chars().count() <= 80 => {
                 lib.catalogs.push(catalog.into())
             }
             "deleteCatalog" if exists => {
+                lib.pins.retain(|p| p != catalog);
+                lib.searches
+                    .retain(|_, q| !q.get("catalog").is_some_and(|c| c == catalog));
                 lib.catalogs.retain(|c| c != catalog);
                 for d in &mut lib.docs {
                     if d.catalog == catalog {

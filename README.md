@@ -16,6 +16,13 @@ PDF pages are rendered in memory on Windows. JPEG, PNG and WebP support zoom. Te
 
 Explore sample library opens synthetic documents. Demo edits reset on restart and never enter a vault.
 
+## Smart Home and saved searches
+Home shows pending reviews, pinned catalogs and the six most recently imported documents outside Trash. Search from Home covers the whole active library. Press Ctrl+K to focus search. Wide windows have a persistent sidebar. In narrow windows use the folder and bookmark menus.
+
+Star a document in the list to add it to Favorites. Select a catalog and click the pin button to show it on Home. Choose Filters to combine catalog, type, filename extension, keyword, entity, pending or favorite state, dates and monetary amounts. Dates and amounts use approved metadata. Date endpoints are inclusive. Monetary filters use Amount, Premium or Balance. Set a currency to avoid mixing units. There is no currency conversion.
+
+Click the bookmark button alongside search to save a query or filters as a smart collection. Opening it reevaluates the rules against current records and available indexed text. Removing the collection keeps the documents. Deleting a catalog removes its pin and dependent saved searches after confirmation and returns its documents to Unfiled. These settings are stored in the encrypted vault and travel with new backups.
+
 ## Inbox and assisted filing
 Make a manual snapshot before trying a new build. This build reads earlier libraries and backups. Keep using this version or newer after saving reviews. Earlier previews can drop new metadata when writing a library.
 
