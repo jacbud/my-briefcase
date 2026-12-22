@@ -1,5 +1,6 @@
-﻿import 'dart:async';
+import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 typedef SessionCall = Future<String> Function(int, String, String, String);
 
@@ -25,12 +26,25 @@ class _VaultScreenState extends State<VaultScreen> with WidgetsBindingObserver {
   int op = 2;
   bool busy = false, open = false, saved = false, hidden = false;
   String error = '', code = '';
+  String copyStatus = '';
   Timer? timer;
   @override
   void initState() {
     super.initState();
     path.text = widget.root;
     WidgetsBinding.instance.addObserver(this);
+  }
+
+  Future<void> copyRecoveryKey() async {
+    if (busy || code.isEmpty) return;
+    var message = 'Recovery key copied';
+    try {
+      await Clipboard.setData(ClipboardData(text: code));
+    } on PlatformException {
+      message = 'Copy failed. Select the key and copy it manually.';
+    }
+    if (!mounted || code.isEmpty) return;
+    setState(() => copyStatus = message);
   }
 
   void clear() {
@@ -97,6 +111,7 @@ class _VaultScreenState extends State<VaultScreen> with WidgetsBindingObserver {
       if (result == 'ok' || result.length == 64) {
         open = action != 0;
         saved = false;
+        copyStatus = '';
         code = result.length == 64 ? result : '';
         op = 2;
       } else {
@@ -228,6 +243,21 @@ class _VaultScreenState extends State<VaultScreen> with WidgetsBindingObserver {
                       fontFamily: 'monospace',
                       fontSize: 18,
                     ),
+                  ),
+                  const SizedBox(height: 12),
+                  OutlinedButton.icon(
+                    onPressed: busy ? null : copyRecoveryKey,
+                    icon: const Icon(Icons.copy_outlined),
+                    label: const Text('Copy recovery key'),
+                  ),
+                  if (copyStatus.isNotEmpty)
+                    Semantics(
+                      liveRegion: true,
+                      child: Text(copyStatus, textAlign: TextAlign.center),
+                    ),
+                  const Text(
+                    'Clipboard history may keep a copy of your key.',
+                    textAlign: TextAlign.center,
                   ),
                   CheckboxListTile(
                     value: saved,
