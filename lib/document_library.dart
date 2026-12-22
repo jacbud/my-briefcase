@@ -166,6 +166,8 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
     }
   }
 
+  void openPreview() => setState(() => expanded = true);
+
   Widget preview() {
     final data = bytes;
     if (data == null)
@@ -174,16 +176,25 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
       return SelectableText(
         utf8.decode(data.take(65536).toList(), allowMalformed: true) +
             (data.length > 65536 ? '\n… Preview truncated' : ''),
+        onTap: openPreview,
       );
     }
-    return SizedBox(
-      height: 380,
-      child: InteractiveViewer(
-        child: Image.memory(
-          data,
-          cacheWidth: 1600,
-          fit: BoxFit.contain,
-          errorBuilder: (_, e, s) => const Text('Cannot display this image.'),
+    return MouseRegion(
+      cursor: SystemMouseCursors.zoomIn,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: openPreview,
+        child: SizedBox(
+          height: 380,
+          child: InteractiveViewer(
+            child: Image.memory(
+              data,
+              cacheWidth: 1600,
+              fit: BoxFit.contain,
+              errorBuilder: (_, e, s) =>
+                  const Text('Cannot display this image.'),
+            ),
+          ),
         ),
       ),
     );
@@ -225,7 +236,7 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
           children: [
             if (bytes != null)
               FilledButton.icon(
-                onPressed: () => setState(() => expanded = true),
+                onPressed: openPreview,
                 icon: const Icon(Icons.fullscreen),
                 label: const Text('Full preview'),
               ),

@@ -103,9 +103,54 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Full preview'), findsOneWidget);
     expect(find.text('2 / 2'), findsOneWidget);
-    await tester.tap(find.text('Full preview'));
+    final preview = find.byType(InteractiveViewer);
+    await tester.ensureVisible(preview);
     await tester.pumpAndSettle();
+    await tester.drag(preview, const Offset(60, 0));
+    await tester.pumpAndSettle();
+    expect(find.text('Full preview'), findsOneWidget);
+    await tester.tap(preview);
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Close preview'), findsOneWidget);
+    expect(find.text('2 / 2'), findsOneWidget);
     await tester.tap(find.byTooltip('Lock vault'));
     expect(locked, isTrue);
+  });
+  testWidgets('text preview opens on tap but not drag', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: DocumentLibrary(
+          lock: () {},
+          request: (q) async {
+            if (q['action'] == 'preview') return utf8.encode('Sample report');
+            if (q['action'] == 'readText') return 'Sample report';
+            return {
+              'token': 'test',
+              'catalogs': [],
+              'docs': [
+                {
+                  'id': '1',
+                  'name': 'report.txt',
+                  'size': 13,
+                  'catalog': '',
+                  'trash': false,
+                },
+              ],
+            };
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('report.txt'));
+    await tester.pumpAndSettle();
+    final text = find.byType(SelectableText);
+    await tester.ensureVisible(text);
+    await tester.drag(text, const Offset(60, 0));
+    await tester.pumpAndSettle();
+    expect(find.text('Full preview'), findsOneWidget);
+    await tester.tap(text);
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Close preview'), findsOneWidget);
   });
 }
