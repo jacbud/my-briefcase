@@ -7,6 +7,7 @@
 #include <memory>
 
 #include "win32_window.h"
+#include "file_drop_target.h"
 
 // A window that does nothing but host a Flutter view.
 class FlutterWindow : public Win32Window {
@@ -23,6 +24,9 @@ class FlutterWindow : public Win32Window {
                          LPARAM const lparam) noexcept override;
 
  private:
+  Microsoft::WRL::ComPtr<FileDropTarget> drop_target_;
+  HWND drop_window_ = nullptr;
+
   // The project to run.
   flutter::DartProject project_;
 

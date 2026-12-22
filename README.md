@@ -16,6 +16,9 @@ PDF pages are rendered in memory on Windows. JPEG, PNG and WebP support zoom. Te
 
 Explore sample library opens synthetic documents. Demo edits reset on restart and never enter a vault.
 
+## Drag and drop on Windows
+Unlock a vault and drag one or more files from File Explorer onto the MyBriefcase library window. Release when the drop overlay appears. Files follow the same encrypted copy, Inbox and local indexing flow as Import. Originals stay where they are. Folders are skipped and the limit is 64 MiB per file. Drops are disabled while locked, busy, reviewing a document or in the full viewer.
+
 ## Smart Home and saved searches
 Home shows pending reviews, pinned catalogs and the six most recently imported documents outside Trash. Search from Home covers the whole active library. Press Ctrl+K to focus search. Wide windows have a persistent sidebar. In narrow windows use the folder and bookmark menus.
 

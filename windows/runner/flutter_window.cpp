@@ -25,7 +25,14 @@ bool FlutterWindow::OnCreate() {
     return false;
   }
   RegisterPlugins(flutter_controller_->engine());
-  SetChildContent(flutter_controller_->view()->GetNativeWindow());
+  drop_window_ = flutter_controller_->view()->GetNativeWindow();
+  SetChildContent(drop_window_);
+  drop_target_ = Microsoft::WRL::Make<FileDropTarget>(
+      flutter_controller_->engine()->messenger());
+  if (!drop_target_ || FAILED(RegisterDragDrop(drop_window_, drop_target_.Get()))) {
+    OutputDebugStringW(L"MyBriefcase: Windows file drop unavailable.\n");
+    drop_window_ = nullptr;
+  }
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
     this->Show();
@@ -40,6 +47,12 @@ bool FlutterWindow::OnCreate() {
 }
 
 void FlutterWindow::OnDestroy() {
+  if (drop_target_) {
+    drop_target_->Detach();
+    if (drop_window_) RevokeDragDrop(drop_window_);
+    drop_target_.Reset();
+    drop_window_ = nullptr;
+  }
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
   }

@@ -1,4 +1,5 @@
-﻿import 'dart:typed_data' show Endian;
+import 'file_drop_region.dart';
+import 'dart:typed_data' show Endian;
 import 'filters.dart';
 import 'review_sheet.dart';
 import 'search.dart';
@@ -105,7 +106,12 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
         'value': value ?? '',
         'page': index,
       });
-  Future<void> perform(String action, {String? value, int index = 0}) async {
+  Future<void> perform(
+    String action, {
+    String? value,
+    int index = 0,
+    List<String>? dropped,
+  }) async {
     if (busy) return;
     setState(() {
       busy = true;
@@ -119,12 +125,14 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
         await send('backup', value: destination);
         notice = 'Backup verified and saved to $destination';
       } else if (action == 'import') {
-        final files = await send('pick') as List;
+        final files = dropped ?? (await send('pick') as List);
         int failed = 0;
         for (final path in files) {
           if (!mounted) return;
           try {
-            update(await send('import', value: path));
+            final result = await send('import', value: path);
+            if (!mounted) return;
+            update(result);
           } catch (_) {
             failed++;
           }
@@ -134,7 +142,7 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
         notice =
             '${files.length - failed} imported' +
             (failed > 0
-                ? ' · $failed failed. Check file access and the 64 MiB limit.'
+                ? ' · $failed failed. Choose readable files up to 64 MiB each. Folders are skipped.'
                 : '');
       } else if (action == 'export') {
         final dest = await send('save', value: selected!['name']);
@@ -1165,69 +1173,75 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
           busy: busy,
           notice: notice,
         )
-      : CallbackShortcuts(
-          bindings: {
-            const SingleActivator(LogicalKeyboardKey.keyK, control: true):
-                focusSearch,
-            const SingleActivator(LogicalKeyboardKey.keyK, meta: true):
-                focusSearch,
-          },
-          child: Focus(
-            autofocus: true,
-            child: Scaffold(
-              appBar: AppBar(
-                backgroundColor: const Color(0xff102338),
-                foregroundColor: Colors.white,
-                title: const Text('MyBriefcase'),
-                actions: [
-                  FilledButton.icon(
-                    onPressed: busy || token.isEmpty
-                        ? null
-                        : () => perform('import'),
-                    icon: const Icon(Icons.add),
-                    label: const Text('Import'),
-                  ),
-                  IconButton(
-                    tooltip: 'Create encrypted backup',
-                    icon: const Icon(Icons.backup_outlined),
-                    onPressed: busy || token.isEmpty
-                        ? null
-                        : () => perform('backup'),
-                  ),
-                  IconButton(
-                    tooltip: 'Lock vault',
-                    onPressed: widget.lock,
-                    icon: const Icon(Icons.lock_outline),
-                  ),
-                ],
-              ),
-              body: Row(
-                children: [
-                  if (wide) sidebar(),
-                  Expanded(
-                    child: Center(
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 1040),
-                        child: Column(
-                          children: [
-                            if (busy) const LinearProgressIndicator(),
-                            if (notice.isNotEmpty)
-                              Padding(
-                                padding: const EdgeInsets.all(8),
-                                child: Text(notice),
+      : FileDropRegion(
+          enabled: token.isNotEmpty && !busy,
+          onFiles: (files) => perform('import', dropped: files),
+          child: CallbackShortcuts(
+            bindings: {
+              const SingleActivator(LogicalKeyboardKey.keyK, control: true):
+                  focusSearch,
+              const SingleActivator(LogicalKeyboardKey.keyK, meta: true):
+                  focusSearch,
+            },
+            child: Focus(
+              autofocus: true,
+              child: Scaffold(
+                appBar: AppBar(
+                  backgroundColor: const Color(0xff102338),
+                  foregroundColor: Colors.white,
+                  title: const Text('MyBriefcase'),
+                  actions: [
+                    FilledButton.icon(
+                      onPressed: busy || token.isEmpty
+                          ? null
+                          : () => perform('import'),
+                      icon: const Icon(Icons.add),
+                      label: const Text('Import'),
+                    ),
+                    IconButton(
+                      tooltip: 'Create encrypted backup',
+                      icon: const Icon(Icons.backup_outlined),
+                      onPressed: busy || token.isEmpty
+                          ? null
+                          : () => perform('backup'),
+                    ),
+                    IconButton(
+                      tooltip: 'Lock vault',
+                      onPressed: widget.lock,
+                      icon: const Icon(Icons.lock_outline),
+                    ),
+                  ],
+                ),
+                body: Row(
+                  children: [
+                    if (wide) sidebar(),
+                    Expanded(
+                      child: Center(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 1040),
+                          child: Column(
+                            children: [
+                              if (busy) const LinearProgressIndicator(),
+                              if (notice.isNotEmpty)
+                                Padding(
+                                  padding: const EdgeInsets.all(8),
+                                  child: Text(notice),
+                                ),
+                              Expanded(
+                                child: IgnorePointer(
+                                  ignoring: busy,
+                                  child: selected == null
+                                      ? library()
+                                      : detail(),
+                                ),
                               ),
-                            Expanded(
-                              child: IgnorePointer(
-                                ignoring: busy,
-                                child: selected == null ? library() : detail(),
-                              ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
