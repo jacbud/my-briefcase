@@ -16,3 +16,4 @@ pub mod vault;
 #[cfg(windows)]
 pub use bridge::render;
 mod backup;
+pub mod review;

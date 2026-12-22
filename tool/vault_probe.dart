@@ -100,6 +100,32 @@ Future<void> main() async {
       rejected = true;
     }
     check(rejected);
+    check(reopened['docs'].first['pending'] == true);
+    final approved = await documents({
+      'action': 'approve',
+      'token': reopened['token'],
+      'id': id,
+      'value': jsonEncode({
+        'catalog': '',
+        'details': {
+          'title': 'Reviewed electricity bill',
+          'kind': 'Utilities',
+          'tags': ['house'],
+          'fields': {'Account': 'A-402'},
+          'links': ['home'],
+        },
+        'templates': {
+          'Utilities': {'Account': 'Text'},
+        },
+        'entities': {
+          'home': {'name': 'Apartment', 'kind': 'Property', 'notes': ''},
+        },
+      }),
+    });
+    check(approved['docs'].last['pending'] != true);
+    check(
+      approved['docs'].last['details']['title'] == 'Reviewed electricity bill',
+    );
     final archive = '${dir.path}/snapshot.mbb';
     check(
       await documents({
@@ -123,6 +149,9 @@ Future<void> main() async {
             'ok',
       );
       final copy = await documents({'action': 'start'});
+      check(copy['docs'].last['details']['fields']['Account'] == 'A-402');
+      check(copy['entities']['home']['name'] == 'Apartment');
+      check(copy['templates']['Utilities']['Account'] == 'Text');
       final restored = File('${dir.path}/restored-$recover.pdf');
       await documents({
         'action': 'export',
@@ -136,7 +165,7 @@ Future<void> main() async {
       );
       check(await call(0) == 'ok');
     }
-    print('Vault, document and backup bridge passed');
+    print('Vault, document, review and backup bridge passed');
   } finally {
     await call(0);
     dir.deleteSync(recursive: true);

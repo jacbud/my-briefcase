@@ -1,3 +1,4 @@
+import 'review_sheet.dart';
 import 'search.dart';
 import 'full_preview.dart';
 import 'dart:convert';
@@ -16,6 +17,9 @@ class DocumentLibrary extends StatefulWidget {
 
 class _DocumentLibraryState extends State<DocumentLibrary> {
   final search = TextEditingController(), name = TextEditingController();
+  bool inbox = false;
+  Map templates = {}, entities = {};
+  String? entityFilter;
   List docs = [], catalogs = [];
   String token = '', notice = '', query = '';
   String? catalog;
@@ -54,6 +58,8 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
     setState(() {
       clearSelection();
       trash = deleted;
+      inbox = false;
+      entityFilter = null;
       catalog = value;
       query = '';
       search.clear();
@@ -65,6 +71,8 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
 
   void update(Map data) {
     docs = data['docs'];
+    templates = data['templates'] ?? {};
+    entities = data['entities'] ?? {};
     catalogs = data['catalogs'];
     token = data['token'];
     queue.sync(docs, token);
@@ -176,7 +184,51 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
 
   void openPreview() => setState(() => expanded = true);
 
-  Widget preview() {
+  void inspectFromReview() {
+    final doc = selected!;
+    final isText = ['txt', 'csv'].contains(extension);
+    var current = page;
+    var image = bytes!;
+    var loading = false;
+    var message = '';
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (route) => StatefulBuilder(
+          builder: (ctx, refresh) => FullPreview(
+            data: image,
+            title: doc['name'],
+            text: isText,
+            page: current,
+            pages: pages,
+            lock: widget.lock,
+            busy: loading,
+            notice: message,
+            close: () => Navigator.pop(ctx),
+            changePage: (index) async {
+              refresh(() {
+                loading = true;
+                message = '';
+              });
+              try {
+                final Uint8List result = await send('pdf', index: index);
+                if (ctx.mounted) {
+                  image = Uint8List.sublistView(result, 4);
+                  current = index;
+                }
+              } catch (_) {
+                message = 'Could not load this page.';
+              } finally {
+                if (ctx.mounted) refresh(() => loading = false);
+              }
+            },
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget preview({bool inReview = false}) {
     final data = bytes;
     if (data == null)
       return Text(busy ? 'Opening…' : 'No inline preview available.');
@@ -184,14 +236,14 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
       return SelectableText(
         utf8.decode(data.take(65536).toList(), allowMalformed: true) +
             (data.length > 65536 ? '\n… Preview truncated' : ''),
-        onTap: openPreview,
+        onTap: inReview ? inspectFromReview : openPreview,
       );
     }
     return MouseRegion(
       cursor: SystemMouseCursors.zoomIn,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTap: openPreview,
+        onTap: inReview ? inspectFromReview : openPreview,
         child: SizedBox(
           height: 380,
           child: InteractiveViewer(
@@ -208,6 +260,40 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
     );
   }
 
+  Future<void> review() async {
+    final doc = selected!;
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => ReviewSheet(
+          doc: doc,
+          text: queue.text[doc['id']] ?? '',
+          templates: templates,
+          entities: entities,
+          catalogs: catalogs,
+          preview: preview(inReview: true),
+          save: (payload) async {
+            try {
+              final response = await send(
+                'approve',
+                value: jsonEncode(payload),
+              );
+              if (!mounted) return false;
+              setState(() {
+                update(response);
+                clearSelection();
+                notice = 'Document saved';
+              });
+              return true;
+            } catch (_) {
+              return false;
+            }
+          },
+        ),
+      ),
+    );
+  }
+
   Widget detail() => ListView(
     padding: const EdgeInsets.all(20),
     children: [
@@ -219,7 +305,14 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
           label: const Text('Back to library'),
         ),
       ),
-      Text(selected!['name'], style: Theme.of(context).textTheme.headlineSmall),
+      Text(
+        displayTitle(selected!),
+        style: Theme.of(context).textTheme.headlineSmall,
+      ),
+      if (selected!['details'] != null) ...[
+        Text(selected!['name']),
+        Text(metadata(selected!, entities)),
+      ],
       Text("${selected!['size']} bytes"),
       const SizedBox(height: 14),
       if (trash)
@@ -242,6 +335,15 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
         Wrap(
           spacing: 12,
           children: [
+            TextButton.icon(
+              onPressed: review,
+              icon: const Icon(Icons.edit_note),
+              label: Text(
+                selected!['pending'] == true
+                    ? 'Review suggestions'
+                    : 'Edit details',
+              ),
+            ),
             if (bytes != null)
               FilledButton.icon(
                 onPressed: openPreview,
@@ -287,7 +389,13 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
   Widget snippet(Map d, MatchInfo hit) {
     final body = queue.text[d['id']] ?? '';
     if (hit.start < 0 || hit.start + hit.length > body.length)
-      return Text(d['catalog'] == '' ? 'Unfiled' : d['catalog']);
+      return Text(
+        [
+          if (d['pending'] == true && !trash) 'Inbox',
+          if (d['details'] != null) d['details']['kind'],
+          d['catalog'] == '' ? 'Unfiled' : d['catalog'],
+        ].join(' · '),
+      );
     final a = hit.start, b = a + hit.length;
     return Text.rich(
       TextSpan(
@@ -340,10 +448,14 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
     for (final d in docs) {
       if (d['trash'] != trash || (catalog != null && catalog != d['catalog']))
         continue;
+      if (inbox && d['pending'] != true) continue;
+      if (entityFilter != null &&
+          d['details']?['links']?.contains(entityFilter) != true)
+        continue;
       final id = d['id'];
       final hit = matchText(
-        d['name'],
-        d['catalog'],
+        trash ? d['name'] : [displayTitle(d), d['name']].join(' '),
+        trash ? d['catalog'] : [d['catalog'], metadata(d, entities)].join(' '),
         trash ? '' : queue.text[id] ?? '',
         query,
       );
@@ -371,18 +483,48 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
             ),
           ),
         ),
-        if (queue.active != null) Text('Indexing locally ·  remaining'),
+        if (queue.active != null)
+          Text(
+            'Indexing locally · ' +
+                (queue.pending.length + 1).toString() +
+                ' remaining',
+          ),
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,
           child: Row(
             children: [
               const SizedBox(width: 16),
+              Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: ChoiceChip(
+                  label: Text(
+                    'Inbox (' +
+                        docs
+                            .where(
+                              (d) =>
+                                  d['pending'] == true && d['trash'] == false,
+                            )
+                            .length
+                            .toString() +
+                        ')',
+                  ),
+                  selected: inbox,
+                  onSelected: (_) {
+                    browse(null);
+                    setState(() => inbox = true);
+                  },
+                ),
+              ),
               for (final c in [null, '', ...catalogs])
                 Padding(
                   padding: const EdgeInsets.only(right: 8),
                   child: ChoiceChip(
                     label: Text(c == '' ? 'Unfiled' : c ?? 'All documents'),
-                    selected: !trash && catalog == c,
+                    selected:
+                        !inbox &&
+                        !trash &&
+                        entityFilter == null &&
+                        catalog == c,
                     onSelected: (_) => browse(c),
                   ),
                 ),
@@ -402,6 +544,34 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
               icon: const Icon(Icons.create_new_folder_outlined),
               label: const Text('New catalog'),
             ),
+            if (entities.isNotEmpty)
+              PopupMenuButton<String>(
+                tooltip: 'Filter by entity',
+                onSelected: (id) {
+                  browse(null);
+                  setState(() => entityFilter = id);
+                },
+                itemBuilder: (_) => [
+                  for (final id in entities.keys)
+                    PopupMenuItem(
+                      value: id,
+                      child: Text(
+                        [
+                          entities[id]['name'],
+                          entities[id]['kind'],
+                        ].join(' · '),
+                      ),
+                    ),
+                ],
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Text(
+                    entityFilter == null
+                        ? 'Related entities ▾'
+                        : entities[entityFilter]['name'],
+                  ),
+                ),
+              ),
             if (catalog != null && catalog != '')
               TextButton(
                 onPressed: () => setState(() => confirmDelete = !confirmDelete),
@@ -451,7 +621,7 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
                     final d = visible[i];
                     return ListTile(
                       leading: const Icon(Icons.description_outlined),
-                      title: Text(d['name']),
+                      title: Text(displayTitle(d)),
                       subtitle: snippet(d, hits[d['id']]!),
                       trailing: const Icon(Icons.chevron_right),
                       onTap: () => select(d),

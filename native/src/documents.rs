@@ -12,11 +12,19 @@ const DOMAIN: &[u8] = b"MBVAULT1/library/v1";
 
 #[derive(Serialize, Deserialize, Default)]
 pub struct Library {
+    #[serde(default)]
+    pub templates: crate::review::Templates,
+    #[serde(default)]
+    pub entities: crate::review::Entities,
     pub catalogs: Vec<String>,
     pub docs: Vec<Document>,
 }
 #[derive(Serialize, Deserialize)]
 pub struct Document {
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub pending: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub details: Option<crate::review::Details>,
     pub id: String,
     pub name: String,
     pub size: u64,
@@ -103,6 +111,8 @@ impl Vault {
                 size: bytes.len() as u64,
                 catalog: String::new(),
                 trash: false,
+                pending: true,
+                details: None,
             },
         );
         if let Err(e) = self.save_library(&lib) {
@@ -137,6 +147,7 @@ impl Vault {
         let catalog = catalog.trim();
         let exists = lib.catalogs.iter().any(|c| c == catalog);
         match action {
+            "approve" => lib.approve(id, catalog)?,
             "create" if !exists && !catalog.is_empty() && catalog.chars().count() <= 80 => {
                 lib.catalogs.push(catalog.into())
             }

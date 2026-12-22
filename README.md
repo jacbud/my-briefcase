@@ -16,6 +16,15 @@ PDF pages are rendered in memory on Windows. JPEG, PNG and WebP support zoom. Te
 
 Explore sample library opens synthetic documents. Demo edits reset on restart and never enter a vault.
 
+## Inbox and assisted filing
+Make a manual snapshot before trying a new build. This build reads earlier libraries and backups. Keep using this version or newer after saving reviews. Earlier previews can drop new metadata when writing a library.
+
+Import a file, wait for local indexing, then open Inbox and select the file. Review suggestions opens an editable draft with the original next to it on wider screens. On small screens expand Original document. Click the preview to inspect it at full size. Later discards the draft and keeps the file pending. Approve & file commits the draft. Earlier documents stay filed and support Edit details. A display title never changes the original export filename.
+
+English and Polish rules suggest document types, titles, keywords, a matching existing catalog, labeled dates, references, issuers and totals. Rules inspect the beginning of extracted text and can be wrong or incomplete. Opening review before OCR finishes uses just the information currently available. Reopen review to see newly extracted suggestions. Processing never replaces approved fields.
+
+New template and Add field customize the current vault. Removing a field preserves populated values under Other saved values. Save the review to persist changes. New entity creates a reusable person, vehicle, property or another user-defined type. Select multiple entity chips to connect documents. Filter by Related entities or search confirmed titles, original filenames, tags, field values and linked names. Definitions and links are stored with the encrypted catalog and backed up with it. The 4 MiB catalog limit includes metadata.
+
 ## Encrypted snapshots
 In the unlocked library, select the backup icon next to the lock. Save a new .mbb file outside the active vault, preferably on another drive. Wait for the verification message. Existing files are never replaced. Snapshots contain the vault header, an encrypted catalog and every referenced encrypted original, including Trash. Temporary files, lock files and rebuildable OCR caches are excluded.
 
