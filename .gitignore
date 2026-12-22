@@ -1,0 +1,11 @@
+.local/
+.dart_tool/
+build/
+target/
+*.vault
+*.db
+*.key
+.env
+.idea/
+*.iml
+dist/
