@@ -106,3 +106,13 @@ install(DIRECTORY "${PROJECT_BUILD_DIR}/${FLUTTER_ASSET_DIR_NAME}"
 install(FILES "${AOT_LIBRARY}" DESTINATION "${INSTALL_BUNDLE_DATA_DIR}"
   CONFIGURATIONS Profile;Release
   COMPONENT Runtime)
+
+# Build the native vault library for the Windows x64 preview.
+set(CORE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../native")
+add_custom_target(briefcase_native
+  COMMAND cargo build --locked --release --target-dir "${CORE_DIR}/target"
+  WORKING_DIRECTORY "${CORE_DIR}"
+  VERBATIM)
+add_dependencies(${BINARY_NAME} briefcase_native)
+install(FILES "${CORE_DIR}/target/release/briefcase_core.dll"
+  DESTINATION "${INSTALL_BUNDLE_LIB_DIR}" COMPONENT Runtime)

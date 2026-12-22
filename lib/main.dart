@@ -1,6 +1,9 @@
+import 'dart:io';
+import 'vault_bridge.dart';
+import 'vault_screen.dart';
 import 'package:flutter/material.dart';
 
-void main() => runApp(const Briefcase());
+void main() => runApp(Briefcase(vaults: Platform.isWindows));
 const ink = Color(0xff102338),
     green = Color(0xff066348),
     paper = Color(0xfffaf8f3);
@@ -21,7 +24,8 @@ String normalize(String s) {
 }
 
 class Briefcase extends StatelessWidget {
-  const Briefcase({super.key});
+  const Briefcase({super.key, this.vaults = false});
+  final bool vaults;
   @override
   Widget build(BuildContext context) => MaterialApp(
     debugShowCheckedModeBanner: false,
@@ -39,7 +43,23 @@ class Briefcase extends StatelessWidget {
         fillColor: Colors.white,
       ),
     ),
-    home: const Library(),
+    home: vaults
+        ? VaultScreen(
+            call: vaultCall,
+            root:
+                "${Platform.environment['LOCALAPPDATA']}/MyBriefcase-Personal",
+            demo: const Scaffold(
+              body: SafeArea(
+                child: Column(
+                  children: [
+                    BackButton(),
+                    Expanded(child: Library()),
+                  ],
+                ),
+              ),
+            ),
+          )
+        : const Library(),
   );
 }
 

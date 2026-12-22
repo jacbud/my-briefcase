@@ -10,3 +10,5 @@ mod tests {
 pub extern "C" fn briefcase_abi_version() -> u32 {
     1
 }
+mod bridge;
+pub mod vault;
