@@ -62,3 +62,128 @@ pub unsafe extern "C" fn briefcase_session(
         },
     }
 }
+#[cfg(windows)]
+fn render(bytes: &[u8], page: u32) -> windows::core::Result<Vec<u8>> {
+    use windows::{
+        Data::Pdf::{PdfDocument, PdfPageRenderOptions},
+        Storage::Streams::{DataReader, DataWriter, InMemoryRandomAccessStream},
+        Win32::System::WinRT::{RoInitialize, RoUninitialize, RO_INIT_MULTITHREADED},
+    };
+    struct Apartment;
+    impl Drop for Apartment {
+        fn drop(&mut self) {
+            unsafe { RoUninitialize() }
+        }
+    }
+    unsafe { RoInitialize(RO_INIT_MULTITHREADED)? };
+    let _apartment = Apartment;
+    let stream = InMemoryRandomAccessStream::new()?;
+    let writer = DataWriter::CreateDataWriter(&stream)?;
+    writer.WriteBytes(bytes)?;
+    writer.StoreAsync()?.get()?;
+    writer.DetachStream()?;
+    stream.Seek(0)?;
+    let pdf = PdfDocument::LoadFromStreamAsync(&stream)?.get()?;
+    let item = pdf.GetPage(page)?;
+    let options = PdfPageRenderOptions::new()?;
+    let size = item.Size()?;
+    let scale = 1600.0 / size.Width.max(size.Height).max(1.0);
+    options.SetDestinationWidth((size.Width * scale).clamp(1.0, 1600.0) as u32)?;
+    options.SetDestinationHeight((size.Height * scale).clamp(1.0, 1600.0) as u32)?;
+    let out = InMemoryRandomAccessStream::new()?;
+    item.RenderWithOptionsToStreamAsync(&out, &options)?.get()?;
+    let len = out.Size()? as u32;
+    out.Seek(0)?;
+    let reader = DataReader::CreateDataReader(&out)?;
+    reader.LoadAsync(len)?.get()?;
+    let mut result = pdf.PageCount()?.to_le_bytes().to_vec();
+    result.resize(4 + len as usize, 0);
+    reader.ReadBytes(&mut result[4..])?;
+    Ok(result)
+}
+
+#[derive(serde::Deserialize, Default)]
+#[serde(default)]
+struct Request {
+    action: String,
+    token: String,
+    id: String,
+    value: String,
+    page: u32,
+}
+fn process(input: &[u8]) -> Option<Vec<u8>> {
+    let q: Request = serde_json::from_slice(input).ok()?;
+    #[cfg(windows)]
+    match q.action.as_str() {
+        "pick" => {
+            return serde_json::to_vec(&rfd::FileDialog::new().pick_files().unwrap_or_default())
+                .ok()
+        }
+        "save" => {
+            return serde_json::to_vec(
+                &rfd::FileDialog::new()
+                    .set_title("Export unencrypted copy")
+                    .set_file_name(&q.value)
+                    .save_file(),
+            )
+            .ok()
+        }
+        _ => (),
+    }
+    let session = SESSION.lock().ok()?;
+    let v = session.as_ref()?;
+    if q.action != "start" && q.token != v.token {
+        return None;
+    }
+    match q.action.as_str() {
+        "start" | "list" => (),
+        "import" => {
+            v.import(Path::new(&q.value)).ok()?;
+        }
+        "export" => v.export(&q.id, Path::new(&q.value)).ok()?,
+        "preview" => return Some(v.contents(&q.id).ok()?.to_vec()),
+        #[cfg(windows)]
+        "pdf" => {
+            let bytes = v.contents(&q.id).ok()?;
+            drop(session);
+            return std::thread::spawn(move || render(&bytes, q.page).ok())
+                .join()
+                .ok()?;
+        }
+        _ => v.edit(&q.action, &q.id, &q.value).ok()?,
+    }
+    let lib = v.library().ok()?;
+    serde_json::to_vec(
+        &serde_json::json!({"token":v.token,"catalogs":lib.catalogs,"docs":lib.docs}),
+    )
+    .ok()
+}
+
+/// # Safety
+/// Caller provides a readable request and a writable usize. Release result once with briefcase_free.
+#[no_mangle]
+pub unsafe extern "C" fn briefcase_documents(
+    input: *const u8,
+    len: usize,
+    size: *mut usize,
+) -> *mut u8 {
+    if len > 131072 || input.is_null() || size.is_null() {
+        return std::ptr::null_mut();
+    }
+    let bytes = unsafe { std::slice::from_raw_parts(input, len) };
+    let Some(data) = process(bytes) else {
+        return std::ptr::null_mut();
+    };
+    unsafe { *size = data.len() };
+    Box::into_raw(data.into_boxed_slice()).cast()
+}
+/// # Safety
+/// Only accepts an outstanding buffer and its exact length from briefcase_documents.
+#[no_mangle]
+pub unsafe extern "C" fn briefcase_free(data: *mut u8, len: usize) {
+    use zeroize::Zeroize;
+    if !data.is_null() {
+        let mut buf = unsafe { Box::from_raw(std::ptr::slice_from_raw_parts_mut(data, len)) };
+        buf.zeroize();
+    }
+}

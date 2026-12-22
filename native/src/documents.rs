@@ -1,0 +1,163 @@
+use crate::vault::{random, Vault};
+use serde::{Deserialize, Serialize};
+use std::{
+    fs::{self, File},
+    io::{self, Read, Write},
+    path::Path,
+};
+use zeroize::Zeroizing;
+const MAX: u64 = 64 * 1024 * 1024;
+const INDEX: u64 = 4 * 1024 * 1024;
+const DOMAIN: &[u8] = b"MBVAULT1/library/v1";
+
+#[derive(Serialize, Deserialize, Default)]
+pub struct Library {
+    pub catalogs: Vec<String>,
+    pub docs: Vec<Document>,
+}
+#[derive(Serialize, Deserialize)]
+pub struct Document {
+    pub id: String,
+    pub name: String,
+    pub size: u64,
+    pub catalog: String,
+    pub trash: bool,
+}
+
+fn fail() -> io::Error {
+    io::Error::other("Invalid library operation")
+}
+fn bounded(path: &Path, max: u64) -> io::Result<Zeroizing<Vec<u8>>> {
+    let file = File::open(path)?;
+    let meta = file.metadata()?;
+    if !meta.is_file() || meta.len() > max {
+        return Err(fail());
+    }
+    let mut bytes = Zeroizing::new(Vec::new());
+    file.take(max + 1).read_to_end(&mut bytes)?;
+    if bytes.len() as u64 != meta.len() {
+        return Err(fail());
+    }
+    Ok(bytes)
+}
+fn atomic(path: &Path, data: &[u8], replace: bool) -> io::Result<()> {
+    let mut file = tempfile::NamedTempFile::new_in(path.parent().ok_or_else(fail)?)?;
+    file.write_all(data)?;
+    file.as_file().sync_all()?;
+    if replace {
+        file.persist(path)?;
+    } else {
+        file.persist_noclobber(path)?;
+    }
+    Ok(())
+}
+impl Vault {
+    pub fn library(&self) -> io::Result<Library> {
+        let path = self.root.join("library.bin");
+        if !path.try_exists()? {
+            for entry in fs::read_dir(&self.root)? {
+                let name = entry?.file_name();
+                if name.len() == 32 {
+                    return Err(fail());
+                }
+            }
+            return Ok(Library::default());
+        }
+        let raw = bounded(&path, INDEX + 40)?;
+        Ok(serde_json::from_slice(&self.unbind(DOMAIN, &raw)?)?)
+    }
+    fn save_library(&self, lib: &Library) -> io::Result<()> {
+        let bytes = Zeroizing::new(serde_json::to_vec(lib)?);
+        if bytes.len() as u64 > INDEX {
+            return Err(fail());
+        }
+        atomic(
+            &self.root.join("library.bin"),
+            &self.bind(DOMAIN, &bytes)?,
+            true,
+        )
+    }
+    pub fn import(&self, source: &Path) -> io::Result<String> {
+        let mut lib = self.library()?;
+        if source.canonicalize()?.starts_with(&self.root) {
+            return Err(fail());
+        }
+        let name = source
+            .file_name()
+            .and_then(|n| n.to_str())
+            .ok_or_else(fail)?
+            .to_owned();
+        let bytes = bounded(source, MAX)?;
+        let id = hex::encode(*random::<16>()?);
+        let target = self.root.join(&id);
+        let encrypted = self.bind(id.as_bytes(), &bytes)?;
+        if !self.root.join("library.bin").try_exists()? {
+            self.save_library(&lib)?;
+        }
+        atomic(&target, &encrypted, false)?;
+        lib.docs.insert(
+            0,
+            Document {
+                id: id.clone(),
+                name,
+                size: bytes.len() as u64,
+                catalog: String::new(),
+                trash: false,
+            },
+        );
+        if let Err(e) = self.save_library(&lib) {
+            let _ = fs::remove_file(target);
+            return Err(e);
+        }
+        Ok(id)
+    }
+    pub fn contents(&self, id: &str) -> io::Result<Zeroizing<Vec<u8>>> {
+        if id.len() != 32
+            || !id.bytes().all(|c| c.is_ascii_hexdigit())
+            || !self.library()?.docs.iter().any(|d| d.id == id && !d.trash)
+        {
+            return Err(fail());
+        }
+        self.unbind(id.as_bytes(), &bounded(&self.root.join(id), MAX + 40)?)
+    }
+    pub fn export(&self, id: &str, path: &Path) -> io::Result<()> {
+        if !path.is_absolute()
+            || path
+                .parent()
+                .ok_or_else(fail)?
+                .canonicalize()?
+                .starts_with(&self.root)
+        {
+            return Err(fail());
+        }
+        atomic(path, &self.contents(id)?, false)
+    }
+    pub fn edit(&self, action: &str, id: &str, catalog: &str) -> io::Result<()> {
+        let mut lib = self.library()?;
+        let catalog = catalog.trim();
+        let exists = lib.catalogs.iter().any(|c| c == catalog);
+        match action {
+            "create" if !exists && !catalog.is_empty() && catalog.chars().count() <= 80 => {
+                lib.catalogs.push(catalog.into())
+            }
+            "deleteCatalog" if exists => {
+                lib.catalogs.retain(|c| c != catalog);
+                for d in &mut lib.docs {
+                    if d.catalog == catalog {
+                        d.catalog.clear()
+                    }
+                }
+            }
+            _ => {
+                let doc = lib.docs.iter_mut().find(|d| d.id == id).ok_or_else(fail)?;
+                match action {
+                    "move" if exists || catalog.is_empty() => doc.catalog = catalog.into(),
+                    "trash" => doc.trash = true,
+                    "restore" => doc.trash = false,
+                    _ => return Err(fail()),
+                }
+            }
+        }
+        self.save_library(&lib)
+    }
+}

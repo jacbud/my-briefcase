@@ -18,6 +18,8 @@ const RECOVERY: &[u8] = b"MBVAULT1/recovery";
 const DATA: &[u8] = b"MBVAULT1/record";
 
 pub struct Vault {
+    pub(crate) root: std::path::PathBuf,
+    pub(crate) token: String,
     key: Secret,
     _lease: File,
 }
@@ -27,7 +29,7 @@ fn invalid() -> io::Error {
         "Invalid credentials or damaged vault",
     )
 }
-fn random<const N: usize>() -> io::Result<Zeroizing<[u8; N]>> {
+pub(crate) fn random<const N: usize>() -> io::Result<Zeroizing<[u8; N]>> {
     let mut bytes = Zeroizing::new([0; N]);
     OsRng
         .try_fill_bytes(&mut *bytes)
@@ -134,7 +136,12 @@ impl Vault {
         let envelope = encrypt(&recovery, RECOVERY, &*key)?;
         save(path, &key, password, &envelope, true)?;
         Ok((
-            Self { key, _lease: guard },
+            Self {
+                key,
+                _lease: guard,
+                root: path.canonicalize()?,
+                token: hex::encode(*random::<16>()?),
+            },
             Zeroizing::new(hex::encode(recovery.as_slice())),
         ))
     }
@@ -143,7 +150,12 @@ impl Vault {
         let h = read_header(path)?;
         let wrapping = derive(password, &h[8..24])?;
         let key = unwrap_key(&wrapping, &h[..96], &h[96..])?;
-        Ok(Self { key, _lease: guard })
+        Ok(Self {
+            key,
+            _lease: guard,
+            root: path.canonicalize()?,
+            token: hex::encode(*random::<16>()?),
+        })
     }
     pub fn recover(path: &Path, code: &str, password: &str) -> io::Result<Self> {
         let guard = lease(path)?;
@@ -152,10 +164,21 @@ impl Vault {
         hex::decode_to_slice(code.trim(), &mut *recovery).map_err(|_| invalid())?;
         let key = unwrap_key(&recovery, RECOVERY, &h[24..96])?;
         save(path, &key, password, &h[24..96], false)?;
-        Ok(Self { key, _lease: guard })
+        Ok(Self {
+            key,
+            _lease: guard,
+            root: path.canonicalize()?,
+            token: hex::encode(*random::<16>()?),
+        })
     }
     pub fn lock(self) {
         drop(self)
+    }
+    pub(crate) fn bind(&self, aad: &[u8], bytes: &[u8]) -> io::Result<Vec<u8>> {
+        encrypt(&self.key, aad, bytes)
+    }
+    pub(crate) fn unbind(&self, aad: &[u8], bytes: &[u8]) -> io::Result<Zeroizing<Vec<u8>>> {
+        decrypt(&self.key, aad, bytes)
     }
     pub fn seal(&self, bytes: &[u8]) -> io::Result<Vec<u8>> {
         encrypt(&self.key, DATA, bytes)

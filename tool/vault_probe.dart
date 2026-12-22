@@ -19,7 +19,70 @@ Future<void> main() async {
     check(await call(3, 'sample password B', key) == 'ok');
     check(await call(0) == 'ok');
     check(await call(2, 'sample password B') == 'ok');
-    print('Vault bridge passed');
+    final source = File('${dir.path}/receipt.txt')
+      ..writeAsStringSync('demo invoice');
+    final lib = await documents({'action': 'start'});
+    final token = lib['token'];
+    final imported = await documents({
+      'action': 'import',
+      'token': token,
+      'value': source.path,
+    });
+    final id = imported['docs'].single['id'];
+    check(
+      String.fromCharCodes(
+            await documents({'action': 'preview', 'token': token, 'id': id}),
+          ) ==
+          'demo invoice',
+    );
+    final pdf = File('${dir.path}/test.pdf');
+    var body = '%PDF-1.4\n';
+    final offsets = <int>[];
+    for (final item in [
+      '<< /Type /Catalog /Pages 2 0 R >>',
+      '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+      '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 400] /Resources << >> >>',
+    ]) {
+      offsets.add(body.length);
+      body += '${offsets.length} 0 obj\n$item\nendobj\n';
+    }
+    final start = body.length;
+    body += 'xref\n0 4\n0000000000 65535 f \n';
+    for (final offset in offsets) {
+      body += '${offset.toString().padLeft(10, "0")} 00000 n \n';
+    }
+    pdf.writeAsStringSync(
+      '${body}trailer\n<< /Size 4 /Root 1 0 R >>\nstartxref\n$start\n%%EOF\n',
+    );
+    final updated = await documents({
+      'action': 'import',
+      'token': token,
+      'value': pdf.path,
+    });
+    final page = await documents({
+      'action': 'pdf',
+      'token': token,
+      'id': updated['docs'].first['id'],
+    });
+    check(page[0] == 1 && page.length > 100);
+    final out = File('${dir.path}/copy.txt');
+    await documents({
+      'action': 'export',
+      'token': token,
+      'id': id,
+      'value': out.path,
+    });
+    check(out.readAsStringSync() == 'demo invoice');
+    check(await call(0) == 'ok');
+    check(await call(2, 'sample password B') == 'ok');
+    var rejected = false;
+    try {
+      await documents({'action': 'list', 'token': token});
+    } catch (_) {
+      rejected = true;
+    }
+    check(rejected);
+    print('Vault and document bridge passed');
   } finally {
     await call(0);
     dir.deleteSync(recursive: true);

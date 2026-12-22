@@ -46,6 +46,7 @@ class Briefcase extends StatelessWidget {
     home: vaults
         ? VaultScreen(
             call: vaultCall,
+            documents: documents,
             root:
                 "${Platform.environment['LOCALAPPDATA']}/MyBriefcase-Personal",
             demo: const Scaffold(

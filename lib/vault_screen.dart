@@ -1,3 +1,4 @@
+import 'document_library.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -10,10 +11,12 @@ class VaultScreen extends StatefulWidget {
     required this.call,
     required this.root,
     required this.demo,
+    this.documents,
   });
   final SessionCall call;
   final String root;
   final Widget demo;
+  final LibraryCall? documents;
   @override
   State<VaultScreen> createState() => _VaultScreenState();
 }
@@ -81,6 +84,7 @@ class _VaultScreenState extends State<VaultScreen> with WidgetsBindingObserver {
 
   Future<void> submit(int action) async {
     if (busy) return;
+    if (action == 0) Navigator.of(context).popUntil((route) => route.isFirst);
     final creating = action == 1 || action == 3;
     if (creating &&
         (password.text.runes.length < 12 || password.text != confirm.text)) {
@@ -146,156 +150,175 @@ class _VaultScreenState extends State<VaultScreen> with WidgetsBindingObserver {
     ),
   );
   @override
-  Widget build(BuildContext context) => Scaffold(
-    body: SafeArea(
-      child: Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(20),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 460),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const Icon(
-                  Icons.work_outline,
-                  size: 38,
-                  color: Color(0xff066348),
-                ),
-                const SizedBox(height: 10),
-                Text(
-                  'MyBriefcase',
-                  textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                    fontFamily: 'Georgia',
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                const SizedBox(height: 18),
-                if (!open) ...[
-                  SegmentedButton<int>(
-                    segments: const [
-                      ButtonSegment(value: 2, label: Text('Unlock')),
-                      ButtonSegment(value: 1, label: Text('Create')),
-                      ButtonSegment(value: 3, label: Text('Recover')),
+  Widget build(BuildContext context) =>
+      open && code.isEmpty && widget.documents != null
+      ? (busy
+            ? const Scaffold(body: Center(child: CircularProgressIndicator()))
+            : DocumentLibrary(
+                lock: () => submit(0),
+                request: widget.documents!,
+              ))
+      : Scaffold(
+          body: SafeArea(
+            child: Center(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(20),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 460),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const Icon(
+                        Icons.work_outline,
+                        size: 38,
+                        color: Color(0xff066348),
+                      ),
+                      const SizedBox(height: 10),
+                      Text(
+                        'MyBriefcase',
+                        textAlign: TextAlign.center,
+                        style: Theme.of(context).textTheme.headlineMedium
+                            ?.copyWith(
+                              fontFamily: 'Georgia',
+                              fontWeight: FontWeight.bold,
+                            ),
+                      ),
+                      const SizedBox(height: 18),
+                      if (!open) ...[
+                        SegmentedButton<int>(
+                          segments: const [
+                            ButtonSegment(value: 2, label: Text('Unlock')),
+                            ButtonSegment(value: 1, label: Text('Create')),
+                            ButtonSegment(value: 3, label: Text('Recover')),
+                          ],
+                          selected: {op},
+                          onSelectionChanged: busy
+                              ? null
+                              : (s) => setState(() {
+                                  clear();
+                                  op = s.first;
+                                  error = '';
+                                }),
+                        ),
+                        const SizedBox(height: 16),
+                        field(
+                          op == 1 ? 'New vault folder' : 'Vault folder',
+                          path,
+                          secret: false,
+                        ),
+                        if (op == 3) field('Recovery key', keyInput),
+                        field(
+                          op == 2
+                              ? 'Master password'
+                              : 'New password (12+ characters)',
+                          password,
+                        ),
+                        if (op != 2) field('Confirm password', confirm),
+                        FilledButton(
+                          onPressed: busy ? null : () => submit(op),
+                          child: Text(
+                            [
+                              '',
+                              'Create vault',
+                              'Unlock vault',
+                              'Reset password',
+                            ][op],
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: busy
+                              ? null
+                              : () {
+                                  clear();
+                                  Navigator.push(
+                                    context,
+                                    MaterialPageRoute(
+                                      builder: (_) => widget.demo,
+                                    ),
+                                  );
+                                },
+                          child: const Text('Explore sample library'),
+                        ),
+                        const Text(
+                          'Preview build · Use test files only. Keep your originals and recovery key separate.',
+                          textAlign: TextAlign.center,
+                        ),
+                      ] else if (code.isNotEmpty) ...[
+                        Text(
+                          'Save your recovery key',
+                          style: Theme.of(context).textTheme.titleLarge,
+                        ),
+                        const Text(
+                          'Keep this key separate from the vault. Anyone with it can reset your password. This screen closes after five minutes or when minimized.',
+                        ),
+                        const SizedBox(height: 16),
+                        SelectableText(
+                          code,
+                          style: const TextStyle(
+                            fontFamily: 'monospace',
+                            fontSize: 18,
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        OutlinedButton.icon(
+                          onPressed: busy ? null : copyRecoveryKey,
+                          icon: const Icon(Icons.copy_outlined),
+                          label: const Text('Copy recovery key'),
+                        ),
+                        if (copyStatus.isNotEmpty)
+                          Semantics(
+                            liveRegion: true,
+                            child: Text(
+                              copyStatus,
+                              textAlign: TextAlign.center,
+                            ),
+                          ),
+                        const Text(
+                          'Clipboard history may keep a copy of your key.',
+                          textAlign: TextAlign.center,
+                        ),
+                        CheckboxListTile(
+                          value: saved,
+                          onChanged: (v) => setState(() => saved = v!),
+                          title: const Text('I saved the key separately'),
+                        ),
+                        FilledButton(
+                          onPressed: saved
+                              ? () => setState(() => code = '')
+                              : null,
+                          child: const Text('Continue'),
+                        ),
+                      ] else ...[
+                        const Text(
+                          'Vault unlocked',
+                          textAlign: TextAlign.center,
+                        ),
+                        Text(path.text, textAlign: TextAlign.center),
+                        const Padding(
+                          padding: EdgeInsets.symmetric(vertical: 16),
+                          child: Text(
+                            'This vault is empty. Document import is coming next. The vault locks after five minutes or when minimized.',
+                          ),
+                        ),
+                        FilledButton.icon(
+                          onPressed: busy ? null : () => submit(0),
+                          icon: const Icon(Icons.lock_outline),
+                          label: const Text('Lock vault'),
+                        ),
+                      ],
+                      if (busy) const LinearProgressIndicator(),
+                      if (error.isNotEmpty)
+                        Text(
+                          error,
+                          style: TextStyle(
+                            color: Theme.of(context).colorScheme.error,
+                          ),
+                        ),
                     ],
-                    selected: {op},
-                    onSelectionChanged: busy
-                        ? null
-                        : (s) => setState(() {
-                            clear();
-                            op = s.first;
-                            error = '';
-                          }),
                   ),
-                  const SizedBox(height: 16),
-                  field(
-                    op == 1 ? 'New vault folder' : 'Vault folder',
-                    path,
-                    secret: false,
-                  ),
-                  if (op == 3) field('Recovery key', keyInput),
-                  field(
-                    op == 2
-                        ? 'Master password'
-                        : 'New password (12+ characters)',
-                    password,
-                  ),
-                  if (op != 2) field('Confirm password', confirm),
-                  FilledButton(
-                    onPressed: busy ? null : () => submit(op),
-                    child: Text(
-                      [
-                        '',
-                        'Create vault',
-                        'Unlock vault',
-                        'Reset password',
-                      ][op],
-                    ),
-                  ),
-                  TextButton(
-                    onPressed: busy
-                        ? null
-                        : () {
-                            clear();
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute(builder: (_) => widget.demo),
-                            );
-                          },
-                    child: const Text('Explore sample library'),
-                  ),
-                  const Text(
-                    'Preview build · Use test credentials only. Document storage is not available yet.',
-                    textAlign: TextAlign.center,
-                  ),
-                ] else if (code.isNotEmpty) ...[
-                  Text(
-                    'Save your recovery key',
-                    style: Theme.of(context).textTheme.titleLarge,
-                  ),
-                  const Text(
-                    'Keep this key separate from the vault. Anyone with it can reset your password. This screen closes after five minutes or when minimized.',
-                  ),
-                  const SizedBox(height: 16),
-                  SelectableText(
-                    code,
-                    style: const TextStyle(
-                      fontFamily: 'monospace',
-                      fontSize: 18,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  OutlinedButton.icon(
-                    onPressed: busy ? null : copyRecoveryKey,
-                    icon: const Icon(Icons.copy_outlined),
-                    label: const Text('Copy recovery key'),
-                  ),
-                  if (copyStatus.isNotEmpty)
-                    Semantics(
-                      liveRegion: true,
-                      child: Text(copyStatus, textAlign: TextAlign.center),
-                    ),
-                  const Text(
-                    'Clipboard history may keep a copy of your key.',
-                    textAlign: TextAlign.center,
-                  ),
-                  CheckboxListTile(
-                    value: saved,
-                    onChanged: (v) => setState(() => saved = v!),
-                    title: const Text('I saved the key separately'),
-                  ),
-                  FilledButton(
-                    onPressed: saved ? () => setState(() => code = '') : null,
-                    child: const Text('Continue'),
-                  ),
-                ] else ...[
-                  const Text('Vault unlocked', textAlign: TextAlign.center),
-                  Text(path.text, textAlign: TextAlign.center),
-                  const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 16),
-                    child: Text(
-                      'This vault is empty. Document import is coming next. The vault locks after five minutes or when minimized.',
-                    ),
-                  ),
-                  FilledButton.icon(
-                    onPressed: busy ? null : () => submit(0),
-                    icon: const Icon(Icons.lock_outline),
-                    label: const Text('Lock vault'),
-                  ),
-                ],
-                if (busy) const LinearProgressIndicator(),
-                if (error.isNotEmpty)
-                  Text(
-                    error,
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.error,
-                    ),
-                  ),
-              ],
+                ),
+              ),
             ),
           ),
-        ),
-      ),
-    ),
-  );
+        );
 }

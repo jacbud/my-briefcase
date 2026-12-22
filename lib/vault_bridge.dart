@@ -1,3 +1,4 @@
+import 'dart:typed_data';
 import 'dart:convert';
 import 'dart:ffi';
 import 'dart:io';
@@ -15,11 +16,7 @@ Future<String> vaultCall(
   String recovery,
 ) => Isolate.run(() {
   if ([path, password, recovery].any((s) => s.contains('\x00'))) return 'error';
-  final dll = DynamicLibrary.open(
-    const bool.hasEnvironment('BRIEFCASE_TEST_DLL')
-        ? const String.fromEnvironment('BRIEFCASE_TEST_DLL')
-        : '${File(Platform.resolvedExecutable).parent.path}/briefcase_core.dll',
-  );
+  final dll = _library();
   final call = dll.lookupFunction<_Native, _Call>('briefcase_session');
   final bytes = utf8.encode('$path\x00$password\x00$recovery');
   final data = calloc<Uint8>(bytes.length);
@@ -35,5 +32,44 @@ Future<String> vaultCall(
     code.asTypedList(64).fillRange(0, 64, 0);
     calloc.free(data);
     calloc.free(code);
+  }
+});
+DynamicLibrary _library() => DynamicLibrary.open(
+  const bool.hasEnvironment('BRIEFCASE_TEST_DLL')
+      ? const String.fromEnvironment('BRIEFCASE_TEST_DLL')
+      : '${File(Platform.resolvedExecutable).parent.path}/briefcase_core.dll',
+);
+
+typedef _Documents =
+    Pointer<Uint8> Function(Pointer<Uint8>, UintPtr, Pointer<UintPtr>);
+typedef _Release = Void Function(Pointer<Uint8>, UintPtr);
+Future<dynamic> documents(Map<String, dynamic> request) => Isolate.run(() {
+  final dll = _library();
+  final run = dll
+      .lookupFunction<
+        _Documents,
+        Pointer<Uint8> Function(Pointer<Uint8>, int, Pointer<UintPtr>)
+      >('briefcase_documents');
+  final release = dll
+      .lookupFunction<_Release, void Function(Pointer<Uint8>, int)>(
+        'briefcase_free',
+      );
+  final bytes = utf8.encode(jsonEncode(request));
+  final input = calloc<Uint8>(bytes.length);
+  final len = calloc<UintPtr>();
+  Pointer<Uint8> data = nullptr;
+  try {
+    input.asTypedList(bytes.length).setAll(0, bytes);
+    data = run(input, bytes.length, len);
+    if (data == nullptr) throw StateError('Document operation failed');
+    final result = data.asTypedList(len.value);
+    if (['preview', 'pdf'].contains(request['action']))
+      return Uint8List.fromList(result);
+    return jsonDecode(utf8.decode(result));
+  } finally {
+    if (data != nullptr) release(data, len.value);
+    input.asTypedList(bytes.length).fillRange(0, bytes.length, 0);
+    calloc.free(input);
+    calloc.free(len);
   }
 });
