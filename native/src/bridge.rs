@@ -87,9 +87,9 @@ fn render(bytes: &[u8], page: u32) -> windows::core::Result<Vec<u8>> {
     let item = pdf.GetPage(page)?;
     let options = PdfPageRenderOptions::new()?;
     let size = item.Size()?;
-    let scale = 1600.0 / size.Width.max(size.Height).max(1.0);
-    options.SetDestinationWidth((size.Width * scale).clamp(1.0, 1600.0) as u32)?;
-    options.SetDestinationHeight((size.Height * scale).clamp(1.0, 1600.0) as u32)?;
+    let scale = 3200.0 / size.Width.max(size.Height).max(1.0);
+    options.SetDestinationWidth((size.Width * scale).clamp(1.0, 3200.0) as u32)?;
+    options.SetDestinationHeight((size.Height * scale).clamp(1.0, 3200.0) as u32)?;
     let out = InMemoryRandomAccessStream::new()?;
     item.RenderWithOptionsToStreamAsync(&out, &options)?.get()?;
     let len = out.Size()? as u32;

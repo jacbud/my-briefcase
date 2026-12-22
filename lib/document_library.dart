@@ -1,3 +1,4 @@
+import 'full_preview.dart';
 import 'dart:convert';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
@@ -17,6 +18,7 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
   List docs = [], catalogs = [];
   String token = '', notice = '', query = '';
   String? catalog;
+  bool expanded = false;
   bool trash = false, busy = false, adding = false, confirmDelete = false;
   Map? selected;
   Uint8List? bytes;
@@ -37,6 +39,7 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
   }
 
   void clearSelection() {
+    expanded = false;
     selected = null;
     bytes = null;
     page = pages = 0;
@@ -214,6 +217,12 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
         Wrap(
           spacing: 12,
           children: [
+            if (bytes != null)
+              FilledButton.icon(
+                onPressed: () => setState(() => expanded = true),
+                icon: const Icon(Icons.fullscreen),
+                label: const Text('Full preview'),
+              ),
             OutlinedButton.icon(
               onPressed: () => perform('export'),
               icon: const Icon(Icons.save_alt),
@@ -367,41 +376,59 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      backgroundColor: const Color(0xff102338),
-      foregroundColor: Colors.white,
-      title: const Text('MyBriefcase'),
-      actions: [
-        FilledButton.icon(
-          onPressed: busy || token.isEmpty ? null : () => perform('import'),
-          icon: const Icon(Icons.add),
-          label: const Text('Import'),
-        ),
-        IconButton(
-          tooltip: 'Lock vault',
-          onPressed: widget.lock,
-          icon: const Icon(Icons.lock_outline),
-        ),
-      ],
-    ),
-    body: Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 1040),
-        child: Column(
-          children: [
-            if (busy) const LinearProgressIndicator(),
-            if (notice.isNotEmpty)
-              Padding(padding: const EdgeInsets.all(8), child: Text(notice)),
-            Expanded(
-              child: IgnorePointer(
-                ignoring: busy,
-                child: selected == null ? library() : detail(),
+  Widget build(BuildContext context) => expanded && bytes != null
+      ? FullPreview(
+          data: bytes!,
+          title: selected!['name'],
+          text: ['txt', 'csv'].contains(extension),
+          page: page,
+          pages: pages,
+          changePage: (i) => perform('pdf', index: i),
+          close: () => setState(() => expanded = false),
+          lock: widget.lock,
+          busy: busy,
+          notice: notice,
+        )
+      : Scaffold(
+          appBar: AppBar(
+            backgroundColor: const Color(0xff102338),
+            foregroundColor: Colors.white,
+            title: const Text('MyBriefcase'),
+            actions: [
+              FilledButton.icon(
+                onPressed: busy || token.isEmpty
+                    ? null
+                    : () => perform('import'),
+                icon: const Icon(Icons.add),
+                label: const Text('Import'),
+              ),
+              IconButton(
+                tooltip: 'Lock vault',
+                onPressed: widget.lock,
+                icon: const Icon(Icons.lock_outline),
+              ),
+            ],
+          ),
+          body: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 1040),
+              child: Column(
+                children: [
+                  if (busy) const LinearProgressIndicator(),
+                  if (notice.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.all(8),
+                      child: Text(notice),
+                    ),
+                  Expanded(
+                    child: IgnorePointer(
+                      ignoring: busy,
+                      child: selected == null ? library() : detail(),
+                    ),
+                  ),
+                ],
               ),
             ),
-          ],
-        ),
-      ),
-    ),
-  );
+          ),
+        );
 }

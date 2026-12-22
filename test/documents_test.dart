@@ -1,3 +1,5 @@
+import 'dart:convert';
+import 'package:flutter/services.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:my_briefcase/document_library.dart';
@@ -43,5 +45,67 @@ void main() {
     }
     expect(find.text('note.txt'), findsOneWidget);
     expect(docs.single['trash'], false);
+  });
+  testWidgets('full window preview zooms, changes pages and returns to detail', (
+    tester,
+  ) async {
+    var locked = false;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: DocumentLibrary(
+          lock: () {
+            locked = true;
+          },
+          request: (q) async {
+            if (q['action'] == 'pdf')
+              return Uint8List.fromList([
+                2,
+                0,
+                0,
+                0,
+                ...base64Decode(
+                  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVQYV2NgAAIAAAUAAarVyFEAAAAASUVORK5CYII=',
+                ),
+              ]);
+            return {
+              'docs': [
+                {
+                  'id': 'a',
+                  'name': 'invoice.pdf',
+                  'size': 1,
+                  'catalog': '',
+                  'trash': false,
+                },
+              ],
+              'catalogs': [],
+              'token': 'demo',
+            };
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    for (final label in ['invoice.pdf', 'Full preview']) {
+      await tester.tap(find.text(label));
+      await tester.pumpAndSettle();
+    }
+    expect(
+      tester.getSize(find.byType(InteractiveViewer)).height,
+      greaterThan(380),
+    );
+    await tester.tap(find.byTooltip('Zoom in'));
+    await tester.pumpAndSettle();
+    expect(find.text('125%'), findsOneWidget);
+    await tester.tap(find.byTooltip('Next page'));
+    await tester.pumpAndSettle();
+    expect(find.text('2 / 2'), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.text('Full preview'), findsOneWidget);
+    expect(find.text('2 / 2'), findsOneWidget);
+    await tester.tap(find.text('Full preview'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Lock vault'));
+    expect(locked, isTrue);
   });
 }
