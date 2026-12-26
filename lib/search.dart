@@ -1,11 +1,13 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:typed_data';
+import 'office.dart';
 
 typedef Request = Future<dynamic> Function(Map<String, dynamic>);
 
-/// One local extraction process per file. Its lifetime ends with the unlocked view.
+/// Index one file at a time and discard late results after lock.
 class TextQueue {
   TextQueue(this.request, this.notify);
   final Request request;
@@ -17,18 +19,20 @@ class TextQueue {
   bool closed = false;
   Process? worker;
   String token = '';
-  static bool supports(String name) => const {
-    'txt',
-    'csv',
-    'pdf',
-    'jpg',
-    'jpeg',
-    'png',
-    'tif',
-    'tiff',
-    'bmp',
-    'webp',
-  }.contains(name.split('.').last.toLowerCase());
+  static bool supports(String name) =>
+      isOffice(name) ||
+      const {
+        'txt',
+        'csv',
+        'pdf',
+        'jpg',
+        'jpeg',
+        'png',
+        'tif',
+        'tiff',
+        'bmp',
+        'webp',
+      }.contains(name.split('.').last.toLowerCase());
 
   void sync(List docs, String session) {
     if (closed) return;
@@ -63,6 +67,14 @@ class TextQueue {
   Future<String> extract(String id, String name) async {
     final Uint8List data = await call('preview', id);
     if (closed) throw StateError('Locked');
+    if (isOffice(name)) {
+      final result = await Isolate.run(
+        () => parseOffice(data, name, images: false).text,
+      );
+      if (closed) throw StateError('Locked');
+      await call('cacheText', id, result);
+      return result;
+    }
     final dir = File(
       const bool.hasEnvironment('BRIEFCASE_TEST_DLL')
           ? const String.fromEnvironment('BRIEFCASE_TEST_DLL')

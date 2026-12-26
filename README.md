@@ -12,9 +12,16 @@ After unlocking, use Import to select one or more local files. The preview accep
 
 Search matches filenames, catalog names and indexed text within the current view. Trash uses filenames only. Select a document to preview it, assign a catalog, export an unencrypted copy to a new filename outside the vault or move it to Trash. Trash retains files until restored. Deleting a catalog keeps the documents in Unfiled. Catalogs are single-level in this preview.
 
-PDF pages are rendered in memory on Windows. JPEG, PNG and WebP support zoom. Text and CSV previews show the first 64 KiB as UTF-8. Other formats are stored and exportable without previews. Office previews are pending. The OS file picker may retain recent filenames.
+PDF pages are rendered in memory on Windows. JPEG, PNG and WebP support zoom. Text and CSV previews show the first 64 KiB as UTF-8. Other formats are stored and exportable without previews. The OS file picker may retain recent filenames.
 
 Explore sample library opens synthetic documents. Demo edits reset on restart and never enter a vault.
+
+## Word and Excel
+Import or drop DOCX and XLSX files as usual. Open a document and click the preview or Full preview to zoom. In Excel, choose a sheet and click a cell in full preview to see its complete value. Nonempty rows retain their original row numbers. Search and Review suggestions use locally extracted text, including sheet names. Reopening an existing vault queues Office files for indexing automatically.
+
+These are read-only content previews. Word shows body text, headings, common inline formatting, tables and supported embedded images. Page layout, floating objects, headers and footers may differ or be omitted. Excel shows saved values, including cached formula results when available, and otherwise shows the formula text. Charts, custom number formatting and merged layouts are not reproduced. Hidden sheets and rows may also appear in previews and search. Macros, external links and calculations never run. No Office installation is needed.
+
+Password-protected files and legacy DOC/XLS files can still be stored and exported. Preview limits include 12 MiB per XML part, 32 MiB of expanded parts, 100,000 populated cells and 512 KiB of indexed text per file. Images inside Word documents are not OCR-indexed. Use the original application for exact rendering.
 
 ## Personal organization on Windows
 Import and drag and drop compare exact bytes against same-size documents, including Trash. Choose Skip or Keep both for each match. The checklist beside search lets you move, star, unstar, trash or restore selected results. Select all applies to the displayed list, so open View all documents first to include more than the recent six on Home. Search favors titles beginning with the query term.

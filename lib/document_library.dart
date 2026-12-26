@@ -4,6 +4,8 @@ import 'filters.dart';
 import 'review_sheet.dart';
 import 'search.dart';
 import 'full_preview.dart';
+import 'office.dart';
+import 'office_view.dart';
 import 'dart:convert';
 import 'package:flutter/services.dart';
 import 'package:flutter/material.dart';
@@ -59,11 +61,15 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
   });
   int page = 0, pages = 0;
   bool opening = false;
+  OfficeDocument? office;
+  int activeSheet = 0;
   int previewSession = 0;
   final rendered = <int, Uint8List>{};
   final pendingPages = <int, Future<Uint8List>>{};
 
   void resetPreview() {
+    office = null;
+    activeSheet = 0;
     previewSession++;
     opening = false;
     pendingPages.clear();
@@ -301,7 +307,9 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
       notice = '';
     });
     if (trash) return;
-    if (extension == 'pdf') {
+    if (isOffice(doc['name'])) {
+      loadOffice(doc['name']);
+    } else if (extension == 'pdf') {
       showPage(0);
     } else if ([
       'txt',
@@ -315,7 +323,46 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
     }
   }
 
-  void openPreview() => setState(() => expanded = true);
+  Future<void> loadOffice(String name) async {
+    final session = previewSession;
+    setState(() => opening = true);
+    try {
+      final Uint8List data = await send('preview');
+      if (!mounted || session != previewSession) return;
+      final parsed = await openOffice(data, name);
+      if (mounted && session == previewSession) setState(() => office = parsed);
+    } catch (_) {
+      if (mounted && session == previewSession)
+        setState(
+          () => notice =
+              'Office preview unavailable. The file may be protected, damaged or too large.',
+        );
+    } finally {
+      if (mounted && session == previewSession) setState(() => opening = false);
+    }
+  }
+
+  void openPreview() {
+    final document = office;
+    if (document == null) {
+      setState(() => expanded = true);
+      return;
+    }
+    final title = selected!['name'] as String;
+    final lock = widget.lock;
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => OfficeView(
+          document: document,
+          initialSheet: activeSheet,
+          title: title,
+          lock: lock,
+          full: true,
+        ),
+      ),
+    );
+  }
 
   void inspectFromReview() {
     final doc = selected!;
@@ -363,6 +410,21 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
   }
 
   Widget preview({bool inReview = false}) {
+    if (office != null)
+      return MouseRegion(
+        cursor: SystemMouseCursors.zoomIn,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: openPreview,
+          child: OfficeView(
+            document: office!,
+            initialSheet: activeSheet,
+            onSheet: (i) => activeSheet = i,
+            title: selected!['name'],
+            lock: widget.lock,
+          ),
+        ),
+      );
     final data = bytes;
     if (data == null)
       return Text(opening ? 'Opening…' : 'No inline preview available.');
@@ -401,7 +463,7 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
       MaterialPageRoute(
         builder: (_) => ReviewSheet(
           doc: doc,
-          text: queue.text[doc['id']] ?? '',
+          text: queue.text[doc['id']] ?? office?.text ?? '',
           templates: templates,
           entities: entities,
           catalogs: catalogs,
@@ -487,7 +549,7 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
                     : 'Edit details',
               ),
             ),
-            if (bytes != null)
+            if (bytes != null || office != null)
               FilledButton.icon(
                 onPressed: openPreview,
                 icon: const Icon(Icons.fullscreen),

@@ -84,7 +84,7 @@ Suggestion suggest(String filename, String content, List catalogs) {
     final original = line.trim();
     final norm = fold(original);
     final issuer = RegExp(
-      r'^(?:seller|issuer|insurer|supplier|sprzedawca|wystawca|ubezpieczyciel)\s*[:\-]\s*(.{2,100})$',
+      r'^(?:seller|issuer|insurer|supplier|sprzedawca|wystawca|ubezpieczyciel)(?:\s*[:\-]|\t)\s*(.{2,100})$',
     ).firstMatch(norm);
     if (issuer != null)
       put(
