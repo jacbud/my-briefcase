@@ -58,6 +58,92 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
     if (mounted) setState(() {});
   });
   int page = 0, pages = 0;
+  bool opening = false;
+  int previewSession = 0;
+  final rendered = <int, Uint8List>{};
+  final pendingPages = <int, Future<Uint8List>>{};
+
+  void resetPreview() {
+    previewSession++;
+    opening = false;
+    pendingPages.clear();
+    for (final image in rendered.values) {
+      MemoryImage(image).evict();
+    }
+    rendered.clear();
+  }
+
+  Future<Uint8List> renderPage(int index) async {
+    final session = previewSession;
+    try {
+      final Uint8List result = await send('pdf', index: index);
+      final image = Uint8List.sublistView(result, 4);
+      if (mounted && session == previewSession) {
+        pages = ByteData.sublistView(result).getUint32(0, Endian.little);
+        rendered[index] = image;
+        if (rendered.length > 3) {
+          final farthest = rendered.keys.reduce(
+            (a, b) => (a - index).abs() > (b - index).abs() ? a : b,
+          );
+          MemoryImage(rendered.remove(farthest)!).evict();
+        }
+      }
+      return image;
+    } finally {
+      if (session == previewSession) pendingPages.remove(index);
+    }
+  }
+
+  Future<Uint8List> readPage(int index) =>
+      pendingPages.putIfAbsent(index, () => renderPage(index));
+
+  Future<void> prepareNext(int current) async {
+    final next = current + 1;
+    if (next >= pages ||
+        rendered.containsKey(next) ||
+        pendingPages.containsKey(next))
+      return;
+    final session = previewSession;
+    try {
+      final image = await readPage(next);
+      if (mounted && session == previewSession)
+        await precacheImage(MemoryImage(image), context, onError: (_, __) {});
+    } catch (_) {
+      // A foreground request can retry a failed speculative render.
+    }
+  }
+
+  Future<void> showPage(int index) async {
+    if (opening || busy) return;
+    final session = previewSession;
+    final pdf = extension == 'pdf';
+    final cached = rendered[index];
+    if (cached == null)
+      setState(() {
+        opening = true;
+        notice = '';
+      });
+    try {
+      final Uint8List image =
+          cached ?? (pdf ? await readPage(index) : await send('preview'));
+      if (!mounted || session != previewSession) return;
+      setState(() {
+        bytes = image;
+        page = index;
+        opening = false;
+        notice = '';
+      });
+      if (pdf) unawaited(prepareNext(index));
+    } catch (_) {
+      if (mounted && session == previewSession)
+        setState(() {
+          opening = false;
+          notice =
+              'Preview unavailable. The document may be damaged or protected.';
+        });
+    }
+  }
+
   @override
   void initState() {
     super.initState();
@@ -68,6 +154,7 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
   @override
   void dispose() {
     timer?.cancel();
+    resetPreview();
     PaintingBinding.instance.imageCache.clear();
     PaintingBinding.instance.imageCache.clearLiveImages();
     queue.dispose();
@@ -77,6 +164,7 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
   }
 
   void clearSelection() {
+    resetPreview();
     resetBatch();
     expanded = false;
     selected = null;
@@ -178,16 +266,6 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
         if (dest == null || !mounted) return;
         await send('export', value: dest);
         notice = 'Unencrypted copy exported.';
-      } else if (action == 'preview' || action == 'pdf') {
-        final Uint8List data = await send(action, index: index);
-        if (!mounted) return;
-        if (action == 'pdf') {
-          pages = ByteData.sublistView(data).getUint32(0, Endian.little);
-          page = index;
-          bytes = Uint8List.sublistView(data, 4);
-        } else {
-          bytes = data;
-        }
       } else {
         final response = await send(action, value: value);
         if (!mounted) return;
@@ -205,8 +283,6 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
         'backup' =>
           'Backup failed. Choose a new filename outside the vault and check storage space and vault integrity.',
         'export' => 'Export failed. Choose a new filename outside the vault.',
-        'preview' || 'pdf' =>
-          'Preview unavailable. The document may be damaged or protected.',
         'create' => 'Choose a unique catalog name of 1–80 characters.',
         _ =>
           'Unable to complete this operation. Check the vault and try again.',
@@ -226,7 +302,7 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
     });
     if (trash) return;
     if (extension == 'pdf') {
-      perform('pdf');
+      showPage(0);
     } else if ([
       'txt',
       'csv',
@@ -235,7 +311,7 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
       'png',
       'webp',
     ].contains(extension)) {
-      perform('preview');
+      showPage(0);
     }
   }
 
@@ -268,9 +344,10 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
                 message = '';
               });
               try {
-                final Uint8List result = await send('pdf', index: index);
+                final result = rendered[index] ?? await readPage(index);
                 if (ctx.mounted) {
-                  image = Uint8List.sublistView(result, 4);
+                  image = result;
+                  unawaited(prepareNext(index));
                   current = index;
                 }
               } catch (_) {
@@ -288,7 +365,7 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
   Widget preview({bool inReview = false}) {
     final data = bytes;
     if (data == null)
-      return Text(busy ? 'Opening…' : 'No inline preview available.');
+      return Text(opening ? 'Opening…' : 'No inline preview available.');
     if (['txt', 'csv'].contains(extension)) {
       return SelectableText(
         utf8.decode(data.take(65536).toList(), allowMalformed: true) +
@@ -306,7 +383,7 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
           child: InteractiveViewer(
             child: Image.memory(
               data,
-              cacheWidth: 1600,
+              cacheWidth: extension == 'pdf' ? null : 1600,
               fit: BoxFit.contain,
               errorBuilder: (_, e, s) =>
                   const Text('Cannot display this image.'),
@@ -402,7 +479,7 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
               ),
             ),
             TextButton.icon(
-              onPressed: review,
+              onPressed: opening ? null : review,
               icon: const Icon(Icons.edit_note),
               label: Text(
                 selected!['pending'] == true
@@ -434,16 +511,16 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               IconButton(
-                onPressed: page == 0
+                onPressed: opening || page == 0
                     ? null
-                    : () => perform('pdf', index: page - 1),
+                    : () => showPage(page - 1),
                 icon: const Icon(Icons.chevron_left),
               ),
               Text('${page + 1} / $pages'),
               IconButton(
-                onPressed: page + 1 >= pages
+                onPressed: opening || page + 1 >= pages
                     ? null
-                    : () => perform('pdf', index: page + 1),
+                    : () => showPage(page + 1),
                 icon: const Icon(Icons.chevron_right),
               ),
             ],
@@ -1234,10 +1311,10 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
           text: ['txt', 'csv'].contains(extension),
           page: page,
           pages: pages,
-          changePage: (i) => perform('pdf', index: i),
+          changePage: (i) => showPage(i),
           close: () => setState(() => expanded = false),
           lock: widget.lock,
-          busy: busy,
+          busy: busy || opening,
           notice: notice,
         )
       : FileDropRegion(
@@ -1293,7 +1370,8 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
                           constraints: const BoxConstraints(maxWidth: 1040),
                           child: Column(
                             children: [
-                              if (busy) const LinearProgressIndicator(),
+                              if (busy || opening)
+                                const LinearProgressIndicator(),
                               if (warning.isNotEmpty) Text(warning),
                               if (notice.isNotEmpty)
                                 Padding(

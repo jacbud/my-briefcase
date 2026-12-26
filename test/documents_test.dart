@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/services.dart';
 import 'package:flutter/material.dart';
@@ -5,6 +6,59 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:my_briefcase/document_library.dart';
 
 void main() {
+  testWidgets('Can leave a slow preview and change backup settings', (t) async {
+    await t.binding.setSurfaceSize(const Size(390, 800));
+    addTearDown(() => t.binding.setSurfaceSize(null));
+    final pending = Completer<Uint8List>();
+    await t.pumpWidget(
+      MaterialApp(
+        home: DocumentLibrary(
+          lock: () {},
+          request: (q) async {
+            if (q['action'] == 'pdf') return pending.future;
+            if (q['action'] == 'readText') return 'indexed';
+            return {
+              'docs': [
+                {
+                  'id': 'one',
+                  'name': 'slow.pdf',
+                  'size': 1,
+                  'catalog': '',
+                  'trash': false,
+                },
+              ],
+              'catalogs': [],
+              'token': 'demo',
+            };
+          },
+        ),
+      ),
+    );
+    await t.pumpAndSettle();
+    await t.tap(find.text('slow.pdf'));
+    await t.pump();
+    await t.tap(find.text('Back to library'));
+    await t.pumpAndSettle();
+    expect(find.text('slow.pdf'), findsOneWidget);
+    pending.complete(Uint8List(5));
+    await t.pump();
+    await t.tap(find.byTooltip('Backup and reminder settings'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Off').first);
+    await t.pumpAndSettle();
+    await t.tap(find.text('Daily').last);
+    await t.pumpAndSettle();
+    expect(find.text('Choose backup folder'), findsOneWidget);
+    final fields = find.descendant(
+      of: find.byType(AlertDialog),
+      matching: find.byType(InputDecorator),
+    );
+    expect(
+      t.getTopLeft(fields.at(2)).dy - t.getBottomLeft(fields.at(1)).dy,
+      greaterThanOrEqualTo(16),
+    );
+  });
+
   testWidgets('import, trash and restore in a narrow library', (tester) async {
     await tester.binding.setSurfaceSize(const Size(390, 800));
     addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -50,6 +104,7 @@ void main() {
     tester,
   ) async {
     var locked = false;
+    final requests = <int>[];
     await tester.pumpWidget(
       MaterialApp(
         home: DocumentLibrary(
@@ -57,6 +112,7 @@ void main() {
             locked = true;
           },
           request: (q) async {
+            if (q['action'] == 'pdf') requests.add(q['page']);
             if (q['action'] == 'pdf')
               return Uint8List.fromList([
                 2,
@@ -96,7 +152,13 @@ void main() {
     await tester.tap(find.byTooltip('Zoom in'));
     await tester.pumpAndSettle();
     expect(find.text('125%'), findsOneWidget);
+    expect(requests, [0, 1]);
     await tester.tap(find.byTooltip('Next page'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Previous page'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Next page'));
+    expect(requests, [0, 1]);
     await tester.pumpAndSettle();
     expect(find.text('2 / 2'), findsOneWidget);
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);

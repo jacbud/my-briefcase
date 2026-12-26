@@ -311,7 +311,13 @@ extension Organization on _DocumentLibraryState {
           Widget choice(String key, String title, Map entries) =>
               DropdownButtonFormField<dynamic>(
                 value: draft[key],
-                decoration: InputDecoration(labelText: title),
+                decoration: InputDecoration(
+                  labelText: title,
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 18,
+                  ),
+                ),
                 isExpanded: true,
                 items: [
                   for (final e in entries.entries)
@@ -322,6 +328,9 @@ extension Organization on _DocumentLibraryState {
           return AlertDialog(
             scrollable: true,
             title: const Text('Backups and reminders'),
+            titlePadding: const EdgeInsets.fromLTRB(24, 24, 24, 0),
+            contentPadding: const EdgeInsets.fromLTRB(24, 16, 24, 20),
+            actionsPadding: const EdgeInsets.fromLTRB(24, 0, 24, 20),
             content: SizedBox(
               width: 360,
               child: Column(
@@ -330,6 +339,7 @@ extension Organization on _DocumentLibraryState {
                   const Text(
                     'Checks run while unlocked and catch up on next unlock.',
                   ),
+                  const SizedBox(height: 20),
                   choice('days', 'Encrypted backup', {
                     0: 'Off',
                     1: 'Daily',
@@ -337,6 +347,7 @@ extension Organization on _DocumentLibraryState {
                     30: 'Every 30 days',
                   }),
                   if (draft['days'] != 0) ...[
+                    const SizedBox(height: 8),
                     TextButton.icon(
                       icon: const Icon(Icons.folder_open),
                       onPressed: () async {
@@ -350,6 +361,7 @@ extension Organization on _DocumentLibraryState {
                             : draft['folder'],
                       ),
                     ),
+                    const SizedBox(height: 12),
                     choice('keep', 'Keep automatic backups', {
                       2: 'Latest 2',
                       5: 'Latest 5',
@@ -357,15 +369,18 @@ extension Organization on _DocumentLibraryState {
                       30: 'Latest 30',
                     }),
                   ],
+                  const SizedBox(height: 20),
                   choice('privacy', 'Windows notifications', {
                     'private': 'Generic message',
                     'detailed': 'Include document title',
                     'off': 'Off',
                   }),
-                  if (draft['privacy'] == 'detailed')
+                  if (draft['privacy'] == 'detailed') ...[
+                    const SizedBox(height: 12),
                     const Text(
                       'Titles may remain in Windows notification history after locking.',
                     ),
+                  ],
                 ],
               ),
             ),
