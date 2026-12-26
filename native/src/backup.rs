@@ -79,6 +79,16 @@ impl Vault {
         }
         Ok(())
     }
+    pub(crate) fn snapshot_id(&self, path: &Path) -> io::Result<String> {
+        let mut file = File::open(path)?;
+        let header = prefix(&mut file)?;
+        let mut tag = [0; 28];
+        file.read_exact(&mut tag)?;
+        file.rewind()?;
+        prefix(&mut file)?;
+        self.read_snapshot(&mut file, &header, false)?;
+        Ok(hex::encode(tag))
+    }
     pub fn backup(&self, dest: &Path) -> io::Result<()> {
         let parent = absent(dest)?;
         if parent.canonicalize()?.starts_with(&self.root) {

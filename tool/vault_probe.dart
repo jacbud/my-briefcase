@@ -137,6 +137,37 @@ Future<void> main() async {
       'House bills',
       jsonEncode({'favorite': '1', 'tag': 'house'}),
     );
+    check((await prefs('import', '', source.path))['duplicate']['id'] == id);
+    await prefs(
+      'reminder',
+      id,
+      jsonEncode({
+        'date': '2028-03-10',
+        'state': 'active',
+        'offsets': [7, 0],
+      }),
+    );
+    await prefs(
+      'batch',
+      '',
+      jsonEncode({
+        'ids': [id],
+        'op': 'move',
+        'catalog': 'Household',
+      }),
+    );
+    await prefs(
+      'configure',
+      '',
+      jsonEncode({
+        'days': 7,
+        'keep': 5,
+        'privacy': 'private',
+        'folder': dir.path,
+      }),
+    );
+    check(await prefs('runDue', '', '') == true);
+    check(await prefs('runDue', '', '') == false);
     final archive = '${dir.path}/snapshot.mbb';
     check(
       await documents({
@@ -162,6 +193,9 @@ Future<void> main() async {
       final copy = await documents({'action': 'start'});
       check(copy['docs'].last['details']['fields']['Account'] == 'A-402');
       check(copy['docs'].last['favorite'] == true);
+      check(copy['settings']['days'] == 0);
+      check(copy['docs'].last['reminder']['date'] == '2028-03-10');
+      check(copy['docs'].last['catalog'] == 'Household');
       check(copy['pins'].single == 'Household');
       check(copy['searches']['House bills']['tag'] == 'house');
       check(copy['entities']['home']['name'] == 'Apartment');

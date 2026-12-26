@@ -157,7 +157,7 @@ MatchInfo? matchText(String name, String catalog, String text, String query) {
   var score = 0, start = -1, length = 0;
   for (final term in fold(query).split(RegExp(r'\s+'))) {
     if (title.contains(term)) {
-      score += 10;
+      score += title.startsWith(term) ? 12 : 10;
       continue;
     }
     if (folder.contains(term)) {

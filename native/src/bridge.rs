@@ -154,6 +154,14 @@ fn process(input: &[u8]) -> Option<Vec<u8>> {
             )
             .ok()
         }
+        "pickSchedule" => {
+            return serde_json::to_vec(
+                &rfd::FileDialog::new()
+                    .set_title("Choose automatic backup folder")
+                    .pick_folder(),
+            )
+            .ok()
+        }
         "pickParent" => {
             return serde_json::to_vec(
                 &rfd::FileDialog::new()
@@ -189,7 +197,20 @@ fn process(input: &[u8]) -> Option<Vec<u8>> {
             v.cache_text(&q.id, &q.value).ok()?;
             return Some(b"true".to_vec());
         }
-        "import" => {
+        "configure" => v.configure(&q.value).ok()?,
+        "runDue" => {
+            let now = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .ok()?
+                .as_secs();
+            return serde_json::to_vec(&v.run_due(now).ok()?).ok();
+        }
+        "import" | "importCopy" => {
+            if q.action == "import" {
+                if let Some(doc) = v.duplicate(Path::new(&q.value)).ok()? {
+                    return serde_json::to_vec(&serde_json::json!({"duplicate":doc})).ok();
+                }
+            }
             v.import(Path::new(&q.value)).ok()?;
         }
         "backup" => {
@@ -210,7 +231,7 @@ fn process(input: &[u8]) -> Option<Vec<u8>> {
     }
     let lib = v.library().ok()?;
     serde_json::to_vec(
-        &serde_json::json!({"token":v.token,"catalogs":lib.catalogs,"docs":lib.docs,"templates":lib.templates,"entities":lib.entities,"pins":lib.pins,"searches":lib.searches}),
+        &serde_json::json!({"settings":v.settings().ok().map(|s|s.options),"token":v.token,"catalogs":lib.catalogs,"docs":lib.docs,"templates":lib.templates,"entities":lib.entities,"pins":lib.pins,"searches":lib.searches}),
     )
     .ok()
 }

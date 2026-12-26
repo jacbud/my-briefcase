@@ -12,9 +12,18 @@ After unlocking, use Import to select one or more local files. The preview accep
 
 Search matches filenames, catalog names and indexed text within the current view. Trash uses filenames only. Select a document to preview it, assign a catalog, export an unencrypted copy to a new filename outside the vault or move it to Trash. Trash retains files until restored. Deleting a catalog keeps the documents in Unfiled. Catalogs are single-level in this preview.
 
-PDF pages are rendered in memory on Windows. JPEG, PNG and WebP support zoom. Text and CSV previews show the first 64 KiB as UTF-8. Other formats are stored and exportable without previews. Office previews and automated backups are pending. The OS file picker may retain recent filenames.
+PDF pages are rendered in memory on Windows. JPEG, PNG and WebP support zoom. Text and CSV previews show the first 64 KiB as UTF-8. Other formats are stored and exportable without previews. Office previews are pending. The OS file picker may retain recent filenames.
 
 Explore sample library opens synthetic documents. Demo edits reset on restart and never enter a vault.
+
+## Personal organization on Windows
+Import and drag and drop compare exact bytes against same-size documents, including Trash. Choose Skip or Keep both for each match. The checklist beside search lets you move, star, unstar, trash or restore selected results. Select all applies to the displayed list, so open View all documents first to include more than the recent six on Home. Search favors titles beginning with the query term.
+
+Open a document and choose Set reminder. Approved due or expiry dates prefill the form. Confirm the date and choose one or more advance alerts. Home lists active deadlines in date order. Use the bell to snooze until tomorrow, complete, dismiss or remove a reminder. Reopen the document to reactivate it. Trash hides reminders. An existing reminder has its own date, so update it separately if you change the document fields.
+
+Open the settings gear to choose generic, detailed or disabled Windows alerts. Windows may suppress notifications. Detailed alerts can leave titles in notification history. Check Home for all deadlines. Automatic encrypted backups are off by default. Choose a folder outside the vault, an interval of 1, 7 or 30 days and how many recent automatic copies to keep. The first check creates a snapshot. Later successful runs prune tracked older copies in that folder. Manual snapshots are separate. Changing folders leaves previous copies in place.
+
+Checks run at unlock and roughly every minute while unlocked and idle. Missed intervals catch up once. Reconnect unavailable drives to retry. No background service runs while locked or closed. The encrypted preferences.bin holds local settings and backup history. Restored vaults retain reminders and start with default settings.
 
 ## Drag and drop on Windows
 Unlock a vault and drag one or more files from File Explorer onto the MyBriefcase library window. Release when the drop overlay appears. Files follow the same encrypted copy, Inbox and local indexing flow as Import. Originals stay where they are. Folders are skipped and the limit is 64 MiB per file. Drops are disabled while locked, busy, reviewing a document or in the full viewer.
@@ -40,7 +49,7 @@ In the unlocked library, select the backup icon next to the lock. Save a new .mb
 
 To restore, lock the app, select Restore backup and choose the snapshot. Choose a parent folder or type a fresh absolute folder path. Use the password in effect when the snapshot was made. Alternatively, select Use recovery key and supply the original recovery key and a new password. Keep a record of the destination path for later unlocks. The restored copy retains the same recovery key. Changes to the restored copy do not update the source vault.
 
-Only manual backups are included. Keep earlier working copies and test a restore before relying on an archive. A snapshot can require as much free space as the vault. Backup verification rereads all encrypted objects. An interrupted restore may leave a temporary staging folder. This preview has no independent security audit.
+Keep earlier working copies and test a restore before relying on an archive. A snapshot can require as much free space as the vault. Backup verification rereads all encrypted objects. An interrupted restore may leave a temporary staging folder. This preview has no independent security audit.
 
 ## Local text search
 Opening a vault queues supported existing files. New imports are indexed automatically. Search works as results arrive. Select a document to inspect up to 8,000 characters in Searchable text or retry failed extraction. Filename matches rank first. Search ignores Polish diacritics and allows one insertion, deletion or substitution for alphabetic body queries of 5–40 characters.

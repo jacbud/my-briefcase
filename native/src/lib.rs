@@ -17,3 +17,5 @@ pub mod vault;
 pub use bridge::render;
 mod backup;
 pub mod review;
+
+pub mod organization;

@@ -32,6 +32,8 @@ pub struct Document {
     pub pending: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub details: Option<crate::review::Details>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reminder: Option<crate::organization::Reminder>,
     pub id: String,
     pub name: String,
     pub size: u64,
@@ -55,7 +57,7 @@ pub(crate) fn bounded(path: &Path, max: u64) -> io::Result<Zeroizing<Vec<u8>>> {
     }
     Ok(bytes)
 }
-fn atomic(path: &Path, data: &[u8], replace: bool) -> io::Result<()> {
+pub(crate) fn atomic(path: &Path, data: &[u8], replace: bool) -> io::Result<()> {
     let mut file = tempfile::NamedTempFile::new_in(path.parent().ok_or_else(fail)?)?;
     file.write_all(data)?;
     file.as_file().sync_all()?;
@@ -121,6 +123,7 @@ impl Vault {
                 favorite: false,
                 pending: true,
                 details: None,
+                reminder: None,
             },
         );
         if let Err(e) = self.save_library(&lib) {
@@ -155,6 +158,7 @@ impl Vault {
         let catalog = catalog.trim();
         let exists = lib.catalogs.iter().any(|c| c == catalog);
         match action {
+            "batch" | "reminder" => lib.organize(action, id, catalog)?,
             "favorite" => {
                 let doc = lib
                     .docs
