@@ -63,7 +63,7 @@ Future<dynamic> documents(Map<String, dynamic> request) => Isolate.run(() {
     data = run(input, bytes.length, len);
     if (data == nullptr) throw StateError('Document operation failed');
     final result = data.asTypedList(len.value);
-    if (['preview', 'pdf'].contains(request['action']))
+    if (['preview', 'pdf', 'thumbnail'].contains(request['action']))
       return Uint8List.fromList(result);
     return jsonDecode(utf8.decode(result));
   } finally {

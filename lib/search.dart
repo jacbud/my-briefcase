@@ -165,7 +165,8 @@ class MatchInfo {
 
 MatchInfo? matchText(String name, String catalog, String text, String query) {
   if (query.isEmpty) return const MatchInfo(0, -1, 0);
-  final title = fold(name), folder = fold(catalog), body = fold(text);
+  final title = fold(name);
+  late final folder = fold(catalog), body = fold(text);
   var score = 0, start = -1, length = 0;
   for (final term in fold(query).split(RegExp(r'\s+'))) {
     if (title.contains(term)) {

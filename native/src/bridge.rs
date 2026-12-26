@@ -80,6 +80,10 @@ pub unsafe extern "C" fn briefcase_session(
 }
 #[cfg(windows)]
 pub fn render(bytes: &[u8], page: u32) -> windows::core::Result<Vec<u8>> {
+    render_at(bytes, page, 3200.0)
+}
+#[cfg(windows)]
+fn render_at(bytes: &[u8], page: u32, limit: f32) -> windows::core::Result<Vec<u8>> {
     use windows::{
         Data::Pdf::{PdfDocument, PdfPageRenderOptions},
         Storage::Streams::{DataReader, DataWriter, InMemoryRandomAccessStream},
@@ -103,9 +107,9 @@ pub fn render(bytes: &[u8], page: u32) -> windows::core::Result<Vec<u8>> {
     let item = pdf.GetPage(page)?;
     let options = PdfPageRenderOptions::new()?;
     let size = item.Size()?;
-    let scale = 3200.0 / size.Width.max(size.Height).max(1.0);
-    options.SetDestinationWidth((size.Width * scale).clamp(1.0, 3200.0) as u32)?;
-    options.SetDestinationHeight((size.Height * scale).clamp(1.0, 3200.0) as u32)?;
+    let scale = limit / size.Width.max(size.Height).max(1.0);
+    options.SetDestinationWidth((size.Width * scale).clamp(1.0, limit) as u32)?;
+    options.SetDestinationHeight((size.Height * scale).clamp(1.0, limit) as u32)?;
     let out = InMemoryRandomAccessStream::new()?;
     item.RenderWithOptionsToStreamAsync(&out, &options)?.get()?;
     let len = out.Size()? as u32;
@@ -116,6 +120,28 @@ pub fn render(bytes: &[u8], page: u32) -> windows::core::Result<Vec<u8>> {
     result.resize(4 + len as usize, 0);
     reader.ReadBytes(&mut result[4..])?;
     Ok(result)
+}
+
+#[cfg(windows)]
+fn thumbnail(bytes: &[u8], pdf: bool) -> Option<Vec<u8>> {
+    if pdf {
+        let page = render_at(bytes, 0, 384.0).ok()?;
+        return Some(page[4..].to_vec());
+    }
+    let mut reader = image::ImageReader::new(std::io::Cursor::new(bytes))
+        .with_guessed_format()
+        .ok()?;
+    let mut limits = image::Limits::default();
+    limits.max_image_width = Some(12000);
+    limits.max_image_height = Some(12000);
+    limits.max_alloc = Some(192 * 1024 * 1024);
+    reader.limits(limits);
+    let img = reader.decode().ok()?;
+    let mut output = std::io::Cursor::new(Vec::new());
+    img.thumbnail(384, 384)
+        .write_to(&mut output, image::ImageFormat::Png)
+        .ok()?;
+    Some(output.into_inner())
 }
 
 #[derive(serde::Deserialize, Default)]
@@ -219,6 +245,15 @@ fn process(input: &[u8]) -> Option<Vec<u8>> {
         }
         "export" => v.export(&q.id, Path::new(&q.value)).ok()?,
         "preview" => return Some(v.contents(&q.id).ok()?.to_vec()),
+        #[cfg(windows)]
+        "thumbnail" => {
+            let bytes = v.contents(&q.id).ok()?;
+            drop(session);
+            let pdf = q.value == "pdf";
+            return std::thread::spawn(move || thumbnail(&bytes, pdf))
+                .join()
+                .ok()?;
+        }
         #[cfg(windows)]
         "pdf" => {
             let bytes = v.contents(&q.id).ok()?;

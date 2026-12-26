@@ -74,6 +74,13 @@ Future<void> main() async {
       'id': updated['docs'].first['id'],
     });
     check(page[0] == 1 && page.length > 100);
+    final thumb = await documents({
+      'action': 'thumbnail',
+      'token': token,
+      'id': updated['docs'].first['id'],
+      'value': 'pdf',
+    });
+    check(thumb.length > 50 && thumb.length < page.length);
     final out = File('${dir.path}/copy.txt');
     await documents({
       'action': 'export',
@@ -168,6 +175,15 @@ Future<void> main() async {
     );
     check(await prefs('runDue', '', '') == true);
     check(await prefs('runDue', '', '') == false);
+    final photo = File(dir.path + '/photo.png')
+      ..writeAsBytesSync(
+        base64Decode(
+          'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVQYV2NgAAIAAAUAAarVyFEAAAAASUVORK5CYII=',
+        ),
+      );
+    final photoLib = await prefs('import', '', photo.path);
+    final tiny = await prefs('thumbnail', photoLib['docs'].first['id'], 'png');
+    check(tiny.length > 24 && tiny[0] == 137);
     final archive = '${dir.path}/snapshot.mbb';
     check(
       await documents({

@@ -16,6 +16,11 @@ PDF pages are rendered in memory on Windows. JPEG, PNG and WebP support zoom. Te
 
 Explore sample library opens synthetic documents. Demo edits reset on restart and never enter a vault.
 
+## Grid and list views
+Use Grid view beside the search box to browse cards. List view remains the default on unlock. Switching views keeps the current search, filters and batch selection. Click a card to open its document, or select the star to update favorites.
+
+Grid view requests small first-page PDF and image previews as rows come into view. Word, Excel and plain text cards show an excerpt when indexing finishes. Unsupported files use icons. Trash hides document previews. The app keeps up to 32 thumbnail results in memory per unlocked session and writes no thumbnail files to disk. A thumbnail failure does not change the original.
+
 ## Word and Excel
 Import or drop DOCX and XLSX files as usual. Open a document and click the preview or Full preview to zoom. In Excel, choose a sheet and click a cell in full preview to see its complete value. Nonempty rows retain their original row numbers. Search and Review suggestions use locally extracted text, including sheet names. Reopening an existing vault queues Office files for indexing automatically.
 
