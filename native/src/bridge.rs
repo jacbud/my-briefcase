@@ -266,7 +266,7 @@ fn process(input: &[u8]) -> Option<Vec<u8>> {
     }
     let lib = v.library().ok()?;
     serde_json::to_vec(
-        &serde_json::json!({"settings":v.settings().ok().map(|s|s.options),"token":v.token,"catalogs":lib.catalogs,"docs":lib.docs,"templates":lib.templates,"entities":lib.entities,"pins":lib.pins,"searches":lib.searches}),
+        &serde_json::json!({"settings":v.settings().ok().map(|s|s.options),"token":v.token,"catalogs":lib.catalogs,"docs":lib.docs,"relationships":lib.relationships,"templates":lib.templates,"entities":lib.entities,"pins":lib.pins,"searches":lib.searches}),
     )
     .ok()
 }

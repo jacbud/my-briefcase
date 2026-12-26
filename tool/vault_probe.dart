@@ -186,6 +186,19 @@ Future<void> main() async {
     final photoLib = await prefs('import', '', photo.path);
     final tiny = await prefs('thumbnail', photoLib['docs'].first['id'], 'png');
     check(tiny.length > 24 && tiny[0] == 137);
+    final photoId = photoLib['docs'].first['id'];
+    await prefs(
+      'file',
+      '',
+      jsonEncode({
+        photoId: {'before': '', 'after': 'Household'},
+      }),
+    );
+    await prefs(
+      'relate',
+      id,
+      jsonEncode({'from': id, 'to': photoId, 'kind': 'related'}),
+    );
     final archive = '${dir.path}/snapshot.mbb';
     check(
       await documents({
@@ -222,6 +235,8 @@ Future<void> main() async {
       );
       check(copy['docs'].last['reminder']['date'] == '2028-03-10');
       check(copy['docs'].last['catalog'] == 'Household');
+      check(copy['relationships'].single['to'] == photoId);
+      check(copy['docs'].first['catalog'] == 'Household');
       check(copy['pins'].single == 'Household');
       check(copy['searches']['House bills']['tag'] == 'house');
       check(copy['entities']['home']['name'] == 'Apartment');

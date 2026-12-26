@@ -13,6 +13,8 @@ const DOMAIN: &[u8] = b"MBVAULT1/library/v1";
 
 #[derive(Serialize, Deserialize, Default)]
 pub struct Library {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub relationships: Vec<crate::organization::Relationship>,
     #[serde(default)]
     pub pins: Vec<String>,
     #[serde(default)]
@@ -158,7 +160,7 @@ impl Vault {
         let catalog = catalog.trim();
         let exists = lib.catalogs.iter().any(|c| c == catalog);
         match action {
-            "batch" | "reminder" => lib.organize(action, id, catalog)?,
+            "file" | "relate" | "batch" | "reminder" => lib.organize(action, id, catalog)?,
             "favorite" => {
                 let doc = lib
                     .docs
@@ -194,6 +196,7 @@ impl Vault {
                                     | "catalog"
                                     | "kind"
                                     | "tag"
+                                    | "issuer"
                                     | "entity"
                                     | "format"
                                     | "from"

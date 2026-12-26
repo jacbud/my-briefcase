@@ -90,3 +90,58 @@ fn automatic_backups_are_verified_and_scoped() {
         .unwrap());
     assert!(replaced.exists());
 }
+
+#[test]
+fn filing_and_version_history_are_atomic_and_restorable() {
+    let temp = tempfile::tempdir().unwrap();
+    let p = |s: &str| temp.path().join(s);
+    let pw = "organization test";
+    let (v, _) = Vault::create(&p("vault"), pw).unwrap();
+    fs::write(p("previous"), b"before").unwrap();
+    fs::write(p("new"), b"after").unwrap();
+    let old = v.import(&p("previous")).unwrap();
+    let new = v.import(&p("new")).unwrap();
+    v.edit("create", "", "Work").unwrap();
+    let mv = |from: &str, to: &str| {
+        v.edit(
+            "file",
+            "",
+            &json!({&old:{"before":from,"after":to}}).to_string(),
+        )
+    };
+    mv("", "Work").unwrap();
+    assert!(mv("", "Work").is_err());
+    mv("Work", "").unwrap();
+    assert!(mv("", "missing").is_err());
+    mv("", "Work").unwrap();
+    let link = |kind: &str, to: &str| {
+        v.edit(
+            "relate",
+            &new,
+            &json!({"from":new,"to":to,"kind":kind}).to_string(),
+        )
+    };
+    assert!(link("related", &new).is_err());
+    link("related", &old).unwrap();
+    assert!(link("replace", &old).is_err());
+    link("unlink", &old).unwrap();
+    link("replace", &old).unwrap();
+    assert!(v.contents(&old).is_err());
+    assert_eq!(v.library().unwrap().docs[0].catalog, "Work");
+    v.backup(&p("archive")).unwrap();
+    let restored = Vault::restore(&p("archive"), &p("copy"), pw, None).unwrap();
+    restored.edit("restore", &old, "").unwrap();
+    assert_eq!(restored.library().unwrap().relationships[0].kind, "version");
+    let third = restored.import(&p("previous")).unwrap();
+    let version = |a: &str, b: &str| {
+        restored.edit(
+            "relate",
+            a,
+            &json!({"from":a,"to":b,"kind":"version"}).to_string(),
+        )
+    };
+    version(&old, &third).unwrap();
+    assert!(version(&third, &new).is_err());
+    assert_eq!(restored.contents(&old).unwrap().as_slice(), b"before");
+    assert_eq!(restored.contents(&new).unwrap().as_slice(), b"after");
+}

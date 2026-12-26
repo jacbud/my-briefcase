@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'search.dart';
+import 'smart.dart';
 import 'suggestions.dart';
 
 typedef Criteria = Map<String, String>;
@@ -7,6 +8,9 @@ double? amount(String? raw) =>
     double.tryParse((raw ?? '').replaceAll(',', '.'));
 bool matchesFilters(Map d, Criteria f) {
   final details = d['details'] as Map?;
+  if (f.containsKey('issuer') &&
+      normalized(issuerOf(d)) != normalized(f['issuer']!))
+    return false;
   if (f.containsKey('catalog') && d['catalog'] != f['catalog']) return false;
   if (f.containsKey('favorite') && d['favorite'] != true) return false;
   if (f.containsKey('pending') && d['pending'] != true) return false;
@@ -64,6 +68,10 @@ Future<Criteria?> chooseFilters(
     for (final d in docs)
       if (d['details'] != null) d['details']['kind'],
   };
+  final issuers = {
+    for (final d in docs)
+      if (!d['trash'] && issuerOf(d).isNotEmpty) issuerOf(d),
+  }.toList()..sort();
   final formats = {
     for (final d in docs)
       if (d['name'].contains('.'))
@@ -189,6 +197,8 @@ Future<Criteria?> chooseFilters(
                         ...catalogs,
                       ], display: (v) => v.isEmpty ? 'Unfiled' : v),
                       picker('kind', 'Document type', kinds),
+                      if (issuers.isNotEmpty)
+                        picker('issuer', 'Issuer', issuers),
                       pair(
                         picker('format', 'Format', formats),
                         field('tag', 'Keyword'),

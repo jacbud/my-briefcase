@@ -3,6 +3,7 @@ import 'dart:typed_data' show Endian;
 import 'filters.dart';
 import 'review_sheet.dart';
 import 'search.dart';
+import 'smart.dart';
 import 'full_preview.dart';
 import 'office.dart';
 import 'office_view.dart';
@@ -14,6 +15,7 @@ import 'dart:async';
 import 'suggestions.dart' show isoDate;
 part 'organization.dart';
 part 'document_grid.dart';
+part 'filing.dart';
 
 typedef LibraryCall = Future<dynamic> Function(Map<String, dynamic>);
 
@@ -36,6 +38,9 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
   final searchFocus = FocusNode();
   bool home = true;
   bool grid = false;
+  List relationships = [];
+  Future<List<Candidate>>? comparisons;
+  Map<String, dynamic>? undoMove;
   final thumbnails = _Thumbnails();
   final matches = <String, ({String body, MatchInfo? hit})>{};
   String? matchedQuery;
@@ -68,8 +73,11 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
   bool trash = false, busy = false, confirmDelete = false;
   Map? selected;
   Uint8List? bytes;
-  late final queue = TextQueue(widget.request, () {
-    if (mounted) setState(() {});
+  late final TextQueue queue = TextQueue(widget.request, () {
+    if (mounted)
+      setState(() {
+        if (queue.pending.isEmpty) comparisons = null;
+      });
   });
   int page = 0, pages = 0;
   bool opening = false;
@@ -188,6 +196,7 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
     resetBatch();
     expanded = false;
     selected = null;
+    comparisons = null;
     bytes = null;
     page = pages = 0;
   }
@@ -221,6 +230,9 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
         options['lock_hidden'] ?? false,
       );
     docs = data['docs'];
+    relationships = data['relationships'] ?? [];
+    comparisons = null;
+    undoMove = null;
     pins = data['pins'] ?? [];
     searches = data['searches'] ?? {};
     templates = data['templates'] ?? {};
@@ -484,6 +496,7 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
       MaterialPageRoute(
         builder: (_) => ReviewSheet(
           doc: doc,
+          history: docs,
           text: queue.text[doc['id']] ?? office?.text ?? '',
           latestText: () => queue.text[doc['id']] ?? office?.text ?? '',
           wordHeading: office?.heading,
@@ -589,6 +602,7 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
             ),
           ],
         ),
+        if (docs.length > 1) relationshipPanel(selected!),
         status(),
         const Divider(height: 28),
         if (pages > 1)
@@ -906,21 +920,27 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
               for (final d in destinations)
                 item(d.label, d.icon, d.tap, d.active && activeSearch == null),
               section('CATALOGS'),
-              item(
-                'Unfiled',
-                Icons.folder_open_outlined,
-                () => browse(''),
-                catalog == '',
+              destination(
+                '',
+                item(
+                  'Unfiled',
+                  Icons.folder_open_outlined,
+                  () => browse(''),
+                  catalog == '',
+                ),
               ),
               for (final c in catalogs)
-                item(
+                destination(
                   c,
-                  Icons.folder_outlined,
-                  () => browse(c),
-                  catalog == c && activeSearch == null,
-                  trailing: pins.contains(c)
-                      ? const Icon(Icons.push_pin, size: 15)
-                      : null,
+                  item(
+                    c,
+                    Icons.folder_outlined,
+                    () => browse(c),
+                    catalog == c && activeSearch == null,
+                    trailing: pins.contains(c)
+                        ? const Icon(Icons.push_pin, size: 15)
+                        : null,
+                  ),
                 ),
               item(
                 'New catalog',
@@ -1105,6 +1125,7 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
   String describe(String key, String value) => switch (key) {
     'pending' => 'Awaiting review',
     'favorite' => 'Starred',
+    'issuer' => 'Issuer / ' + value,
     'entity' => entities[value]?['name'] ?? 'Related entity',
     'catalog' => value.isEmpty ? 'Unfiled' : value,
     'dateField' => value,
@@ -1378,9 +1399,13 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
                               Expanded(
                                 child: n >= visible.length
                                     ? const SizedBox.shrink()
-                                    : gridCard(
+                                    : draggableDoc(
                                         visible[n],
-                                        hits[visible[n]['id']]!,
+                                        visible,
+                                        gridCard(
+                                          visible[n],
+                                          hits[visible[n]['id']]!,
+                                        ),
                                       ),
                               ),
                             ],
@@ -1391,57 +1416,61 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
                   }
                   final d = visible[i - 1];
                   final star = d['favorite'] == true;
-                  return Column(
-                    children: [
-                      ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        leading: selecting
-                            ? Checkbox(
-                                value: checked.contains(d['id']),
-                                onChanged: (_) => toggle(d['id']),
-                              )
-                            : Container(
-                                width: 40,
-                                height: 44,
-                                decoration: BoxDecoration(
-                                  color: const Color(0xffe6eee9),
-                                  borderRadius: BorderRadius.circular(10),
+                  return draggableDoc(
+                    d,
+                    visible,
+                    Column(
+                      children: [
+                        ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          leading: selecting
+                              ? Checkbox(
+                                  value: checked.contains(d['id']),
+                                  onChanged: (_) => toggle(d['id']),
+                                )
+                              : Container(
+                                  width: 40,
+                                  height: 44,
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xffe6eee9),
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
+                                  child: Icon(
+                                    d['name'].toLowerCase().endsWith('.pdf')
+                                        ? Icons.picture_as_pdf_outlined
+                                        : Icons.description_outlined,
+                                    color: const Color(0xff175849),
+                                  ),
                                 ),
-                                child: Icon(
-                                  d['name'].toLowerCase().endsWith('.pdf')
-                                      ? Icons.picture_as_pdf_outlined
-                                      : Icons.description_outlined,
-                                  color: const Color(0xff175849),
+                          title: Text(
+                            displayTitle(d),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontWeight: FontWeight.w600),
+                          ),
+                          subtitle: snippet(d, hits[d['id']]!),
+                          trailing: selecting
+                              ? null
+                              : trash
+                              ? const Icon(Icons.chevron_right)
+                              : IconButton(
+                                  tooltip: star
+                                      ? 'Remove from favorites'
+                                      : 'Add to favorites',
+                                  onPressed: () =>
+                                      preference('favorite', id: d['id']),
+                                  icon: Icon(
+                                    star ? Icons.star : Icons.star_border,
+                                    color: star
+                                        ? const Color(0xffae701e)
+                                        : const Color(0xff61716e),
+                                  ),
                                 ),
-                              ),
-                        title: Text(
-                          displayTitle(d),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontWeight: FontWeight.w600),
+                          onTap: () => selecting ? toggle(d['id']) : select(d),
                         ),
-                        subtitle: snippet(d, hits[d['id']]!),
-                        trailing: selecting
-                            ? null
-                            : trash
-                            ? const Icon(Icons.chevron_right)
-                            : IconButton(
-                                tooltip: star
-                                    ? 'Remove from favorites'
-                                    : 'Add to favorites',
-                                onPressed: () =>
-                                    preference('favorite', id: d['id']),
-                                icon: Icon(
-                                  star ? Icons.star : Icons.star_border,
-                                  color: star
-                                      ? const Color(0xffae701e)
-                                      : const Color(0xff61716e),
-                                ),
-                              ),
-                        onTap: () => selecting ? toggle(d['id']) : select(d),
-                      ),
-                      const Divider(height: 1),
-                    ],
+                        const Divider(height: 1),
+                      ],
+                    ),
                   );
                 },
               );
@@ -1522,6 +1551,24 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
                               if (busy || opening)
                                 const LinearProgressIndicator(),
                               if (warning.isNotEmpty) Text(warning),
+                              if (undoMove != null)
+                                Row(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    Text(
+                                      undoMove!.length.toString() + ' moved',
+                                    ),
+                                    TextButton(
+                                      onPressed: busy
+                                          ? null
+                                          : () => perform(
+                                              'file',
+                                              value: jsonEncode(undoMove),
+                                            ),
+                                      child: const Text('Undo'),
+                                    ),
+                                  ],
+                                ),
                               if (notice.isNotEmpty)
                                 Padding(
                                   padding: const EdgeInsets.all(8),

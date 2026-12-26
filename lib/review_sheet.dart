@@ -1,6 +1,7 @@
 import 'dart:math';
 import 'package:flutter/material.dart';
 import 'suggestions.dart';
+import 'smart.dart';
 
 String displayTitle(Map d) => d['details']?['title'] ?? d['name'];
 String metadata(Map doc, Map entities) {
@@ -19,6 +20,7 @@ class ReviewSheet extends StatefulWidget {
   const ReviewSheet({
     super.key,
     required this.doc,
+    required this.history,
     required this.text,
     required this.latestText,
     this.wordHeading,
@@ -32,7 +34,7 @@ class ReviewSheet extends StatefulWidget {
   final String text;
   final String Function() latestText;
   final String? wordHeading;
-  final List catalogs;
+  final List catalogs, history;
   final Widget preview;
   final Future<bool> Function(Map) save;
   @override
@@ -49,7 +51,7 @@ class _ReviewState extends State<ReviewSheet> {
   final entities = <String, Map<String, String>>{};
   final changed = <String>{}, newEntities = <String>{};
   bool saving = false;
-  String error = '';
+  String error = '', reason = '', recognized = '';
   @override
   void initState() {
     super.initState();
@@ -66,9 +68,33 @@ class _ReviewState extends State<ReviewSheet> {
     kind = old?['kind'] ?? hint.kind;
     tags = (old?['tags'] ?? hint.tags).join(', ');
     catalog = d['catalog'];
-    if (catalog.isEmpty && d['pending'] == true) catalog = hint.catalog;
+
     fields.addAll(Map<String, String>.from(old?['fields'] ?? hint.fields));
     links.addAll(List<String>.from(old?['links'] ?? []));
+    if (old == null && d['pending'] == true) {
+      final learned = learnFiling(
+        hint,
+        d['name'],
+        widget.text,
+        widget.history,
+        widget.catalogs,
+        widget.entities,
+      );
+      if (catalog.isEmpty) {
+        catalog = learned.catalog;
+        reason = learned.reason;
+      }
+      if (learned.issuer.isNotEmpty) {
+        fields['Issuer'] = learned.issuer;
+        if (learned.entity != null) {
+          links.add(learned.entity!);
+          recognized =
+              'Suggested entity: ' +
+              learned.issuer +
+              '. Uncheck it below to remove the link.';
+        }
+      }
+    }
     for (final e in {...defaultTemplates, ...widget.templates}.entries) {
       templates[e.key] = Map<String, String>.from(e.value);
     }
@@ -409,8 +435,14 @@ class _ReviewState extends State<ReviewSheet> {
           for (final c in ['', ...widget.catalogs])
             DropdownMenuItem(value: c, child: Text(c.isEmpty ? 'Unfiled' : c)),
         ],
-        onChanged: (v) => catalog = v!,
+        onChanged: (v) => setState(() {
+          catalog = v!;
+          reason = '';
+        }),
       ),
+      if (reason.isNotEmpty)
+        Text(reason, style: Theme.of(context).textTheme.bodySmall),
+      if (recognized.isNotEmpty) Text(recognized),
       TextFormField(
         initialValue: tags,
         decoration: const InputDecoration(

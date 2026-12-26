@@ -18,6 +18,20 @@ PDF pages are rendered in memory on Windows. JPEG, PNG and WebP support zoom. Te
 
 Explore sample library opens synthetic documents. Demo edits reset on restart and never enter a vault.
 
+## Smart organization
+Review suggestions uses approved, active documents in this vault. A matching issuer, document type, filename and keywords contribute to the catalog proposal. The explanation is a rule-based estimate. Close scores leave the catalog undecided. Changing approved details or moving a filed document affects future proposals. A recognized issuer can preselect a uniquely matching existing entity. Review the selection before approval. Use Filters to browse by issuer, or More from on a filed document.
+
+In a wide window, drag a document from a list or grid onto a sidebar catalog or Unfiled. To file multiple documents, select them first and drag one of the checked items. Undo restores the previous catalogs until another library change. Compact layouts retain the catalog menu and batch actions.
+
+Open a document to see a possible match and use Compare or link to find another file. Matching considers filename versions, approved issuer and reference, and overlapping phrases in the first 450 words (up to 6,000 characters) of indexed text. Candidates are suggestions. Repeated forms can look similar. Comparison shows filenames, sizes, approved metadata, available thumbnails and up to 4,000 characters per document. Exact byte matches still prompt during import.
+
+- Skip closes comparison without a change. Keep both records that the documents are separate.
+- Link documents creates a two-way connection for related files, such as a receipt and warranty.
+- Mark as newer version treats the open document as newer. Confirm the order to keep both accessible.
+- Replace other moves the earlier file to Trash after confirmation. The current file inherits its catalog if unfiled and retains any favorite mark. Approved details and reminders remain with their original file. Restore the earlier file from Trash to access both versions again.
+
+Links are stored in the encrypted library and included in new backups. Earlier builds can discard relationship data if they write to this library. Make a backup before trying this preview.
+
 ## Grid and list views
 Use Grid view beside the search box to browse cards. List view remains the default on unlock. Switching views keeps the current search, filters and batch selection. Click a card to open its document, or select the star to update favorites.
 
