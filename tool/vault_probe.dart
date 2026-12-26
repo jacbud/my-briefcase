@@ -167,6 +167,8 @@ Future<void> main() async {
       'configure',
       '',
       jsonEncode({
+        'idle_minutes': 15,
+        'lock_hidden': true,
         'days': 7,
         'keep': 5,
         'privacy': 'private',
@@ -194,6 +196,10 @@ Future<void> main() async {
           true,
     );
     check(await call(0) == 'ok');
+    check(await call(2, 'sample password B') == 'ok');
+    final opts = (await documents({'action': 'start'}))['settings'];
+    check(opts['idle_minutes'] == 15 && opts['lock_hidden'] == true);
+    check(await call(0) == 'ok');
     for (final recover in [false, true]) {
       final fresh = '${dir.path}/restored-$recover';
       final options = jsonEncode({'archive': archive, if (recover) 'key': key});
@@ -210,6 +216,10 @@ Future<void> main() async {
       check(copy['docs'].last['details']['fields']['Account'] == 'A-402');
       check(copy['docs'].last['favorite'] == true);
       check(copy['settings']['days'] == 0);
+      check(
+        copy['settings']['idle_minutes'] == 0 &&
+            copy['settings']['lock_hidden'] == false,
+      );
       check(copy['docs'].last['reminder']['date'] == '2028-03-10');
       check(copy['docs'].last['catalog'] == 'Household');
       check(copy['pins'].single == 'Household');

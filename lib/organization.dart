@@ -298,6 +298,8 @@ extension Organization on _DocumentLibraryState {
 
   Future<void> settingsDialog() async {
     final draft = {
+      'idle_minutes': 0,
+      'lock_hidden': false,
       'days': 0,
       'keep': 5,
       'privacy': 'private',
@@ -327,7 +329,7 @@ extension Organization on _DocumentLibraryState {
               );
           return AlertDialog(
             scrollable: true,
-            title: const Text('Backups and reminders'),
+            title: const Text('Vault settings'),
             titlePadding: const EdgeInsets.fromLTRB(24, 24, 24, 0),
             contentPadding: const EdgeInsets.fromLTRB(24, 16, 24, 20),
             actionsPadding: const EdgeInsets.fromLTRB(24, 0, 24, 20),
@@ -336,6 +338,44 @@ extension Organization on _DocumentLibraryState {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
+                  const Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      'Session',
+                      style: TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  choice('idle_minutes', 'Auto-lock after inactivity', {
+                    0: 'Never',
+                    1: '1 minute',
+                    5: '5 minutes',
+                    15: '15 minutes',
+                    30: '30 minutes',
+                    60: '1 hour',
+                    240: '4 hours',
+                  }),
+                  SwitchListTile.adaptive(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Lock when minimized'),
+                    value: draft['lock_hidden'] == true,
+                    onChanged: (value) =>
+                        refresh(() => draft['lock_hidden'] = value),
+                  ),
+                  Text(
+                    draft['idle_minutes'] == 0 && draft['lock_hidden'] == false
+                        ? 'Anyone using this computer can access your open vault until you lock it or close the app.'
+                        : 'Closing the app always locks the vault. Inactivity includes time minimized.',
+                  ),
+                  const Divider(height: 32),
+                  const Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      'Backups and reminders',
+                      style: TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
                   const Text(
                     'Checks run while unlocked and catch up on next unlock.',
                   ),

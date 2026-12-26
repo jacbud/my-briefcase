@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'document_library.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 
 typedef SessionCall = Future<String> Function(int, String, String, String);
@@ -61,11 +62,47 @@ class _VaultScreenState extends State<VaultScreen> with WidgetsBindingObserver {
   String error = '', code = '';
   String copyStatus = '';
   Timer? timer;
+  int idleMinutes = 5;
+  bool lockHidden = true;
+  DateTime? deadline;
+  void sessionSettings(int minutes, bool hide) {
+    if (!open || busy || code.isNotEmpty) return;
+    if (idleMinutes == minutes && lockHidden == hide) return;
+    idleMinutes = minutes;
+    lockHidden = hide;
+    resetTimer();
+  }
+
+  void pointerActivity(PointerEvent e) {
+    if (e is PointerDownEvent ||
+        e is PointerMoveEvent ||
+        e is PointerSignalEvent ||
+        e is PointerPanZoomUpdateEvent)
+      activity();
+  }
+
+  bool keyboardActivity(KeyEvent e) {
+    if (!e.synthesized && e is! KeyUpEvent) activity();
+    return false;
+  }
+
+  bool get expired => deadline != null && !DateTime.now().isBefore(deadline!);
+  void activity() {
+    if (!open || busy || hidden || idleMinutes == 0) return;
+    if (expired) {
+      submit(0);
+      return;
+    }
+    resetTimer();
+  }
+
   @override
   void initState() {
     super.initState();
     path.text = widget.root;
     WidgetsBinding.instance.addObserver(this);
+    GestureBinding.instance.pointerRouter.addGlobalRoute(pointerActivity);
+    HardwareKeyboard.instance.addHandler(keyboardActivity);
   }
 
   Future<void> copyRecoveryKey() async {
@@ -90,6 +127,8 @@ class _VaultScreenState extends State<VaultScreen> with WidgetsBindingObserver {
   void dispose() {
     timer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
+    GestureBinding.instance.pointerRouter.removeGlobalRoute(pointerActivity);
+    HardwareKeyboard.instance.removeHandler(keyboardActivity);
     for (final c in [path, password, confirm, keyInput]) {
       c.dispose();
     }
@@ -100,15 +139,18 @@ class _VaultScreenState extends State<VaultScreen> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     hidden =
         state == AppLifecycleState.hidden || state == AppLifecycleState.paused;
-    if (hidden && open && !busy) {
+    if (open && !busy && ((hidden && lockHidden) || expired)) {
       submit(0);
     }
   }
 
   void resetTimer() {
     timer?.cancel();
-    if (open) {
-      timer = Timer(const Duration(minutes: 5), () => submit(0));
+    deadline = null;
+    if (open && idleMinutes > 0) {
+      final timeout = Duration(minutes: idleMinutes);
+      deadline = DateTime.now().add(timeout);
+      timer = Timer(timeout, () => submit(0));
     }
   }
 
@@ -158,6 +200,9 @@ class _VaultScreenState extends State<VaultScreen> with WidgetsBindingObserver {
       busy = false;
       if (result == 'ok' || result.length == 64) {
         open = action != 0;
+        // Protect the recovery screen and fall back safely if settings cannot load.
+        idleMinutes = 5;
+        lockHidden = true;
         saved = false;
         copyStatus = '';
         code = result.length == 64 ? result : '';
@@ -210,6 +255,7 @@ class _VaultScreenState extends State<VaultScreen> with WidgetsBindingObserver {
             : DocumentLibrary(
                 lock: () => submit(0),
                 request: widget.documents!,
+                onSessionSettings: sessionSettings,
               ))
       : Scaffold(
           body: SafeArea(
@@ -408,7 +454,7 @@ class _VaultScreenState extends State<VaultScreen> with WidgetsBindingObserver {
                         const Padding(
                           padding: EdgeInsets.symmetric(vertical: 16),
                           child: Text(
-                            'This vault is empty. Document import is coming next. The vault locks after five minutes or when minimized.',
+                            'The vault locks after five minutes of inactivity or when minimized.',
                           ),
                         ),
                         FilledButton.icon(

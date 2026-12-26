@@ -18,9 +18,15 @@ part 'document_grid.dart';
 typedef LibraryCall = Future<dynamic> Function(Map<String, dynamic>);
 
 class DocumentLibrary extends StatefulWidget {
-  const DocumentLibrary({super.key, required this.lock, required this.request});
+  const DocumentLibrary({
+    super.key,
+    required this.lock,
+    required this.request,
+    this.onSessionSettings,
+  });
   final VoidCallback lock;
   final LibraryCall request;
+  final void Function(int, bool)? onSessionSettings;
   @override
   State<DocumentLibrary> createState() => _DocumentLibraryState();
 }
@@ -209,6 +215,11 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
 
   void update(Map data) {
     options = data['settings'] ?? {};
+    if (data['settings'] != null)
+      widget.onSessionSettings?.call(
+        options['idle_minutes'] ?? 0,
+        options['lock_hidden'] ?? false,
+      );
     docs = data['docs'];
     pins = data['pins'] ?? [];
     searches = data['searches'] ?? {};
@@ -1486,7 +1497,7 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
                           : () => perform('backup'),
                     ),
                     IconButton(
-                      tooltip: 'Backup and reminder settings',
+                      tooltip: 'Vault settings',
                       onPressed: busy || token.isEmpty ? null : settingsDialog,
                       icon: const Icon(Icons.settings_outlined),
                     ),

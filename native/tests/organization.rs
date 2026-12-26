@@ -64,6 +64,12 @@ fn automatic_backups_are_verified_and_scoped() {
     assert!(!restored.run_due(300000).unwrap());
     fs::rename(p("backups"), p("unavailable")).unwrap();
     assert!(v.run_due(300000).is_err());
+    let mut changed = config.clone();
+    changed["idle_minutes"] = json!(15);
+    changed["lock_hidden"] = json!(false);
+    v.configure(&changed.to_string()).unwrap();
+    changed["idle_minutes"] = json!(2);
+    assert!(v.configure(&changed.to_string()).is_err());
     fs::rename(p("unavailable"), p("backups")).unwrap();
     let replaced = fs::read_dir(p("backups"))
         .unwrap()

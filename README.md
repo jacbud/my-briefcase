@@ -5,7 +5,9 @@ Windows x64 supports creating, unlocking, locking and recovering local vaults. U
 ## Try it
 Extract the Windows ZIP into its own folder and launch my_briefcase.exe. Choose Create, use a new local folder under an existing writable parent and enter a test password of at least 12 characters. Save the recovery key separately before continuing. Anyone holding it can reset the password. Lock the vault and use Recover with the same folder and key to set a new password. The key stays valid after recovery.
 
-The preview locks five minutes after opening or when hidden. If the key screen closes before saving, the password can still unlock the vault but the key cannot be displayed again. Keep the entire folder together. Avoid network shares and removable media for this preview.
+By default, the unlocked vault stays available while the application is running, including when minimized. Anyone using the computer can access it until you use Lock vault or exit. Reopening the app requires the password. Open the gear and use Vault settings to select an inactivity timeout (1, 5, 15, 30, 60 or 240 minutes, or Never) and optionally enable Lock when minimized. Keyboard input, clicks, touch, drags and scrolling reset the timer. Minimized time counts toward the timeout. Preferences are stored in the encrypted settings of that vault.
+
+The recovery key screen still locks after five minutes of inactivity or when minimized. If the key screen closes before saving, the password can still unlock the vault but the key cannot be displayed again. Keep the entire folder together. Avoid network shares and removable media for this preview.
 
 ## Manage documents
 After unlocking, use Import to select one or more local files. The preview accepts files up to 64 MiB each, reads one whole file at a time and stores encrypted copies under random IDs. Filenames, sizes, catalog assignments and Trash state live in an encrypted library.bin (4 MiB metadata limit). Keep this file together with vault.bin and all encrypted objects. An interrupted import can leave an unlisted encrypted object. No orphan cleanup is implemented yet.

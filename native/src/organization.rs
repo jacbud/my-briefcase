@@ -85,6 +85,10 @@ pub(crate) struct Options {
     days: u64,
     keep: usize,
     privacy: String,
+    #[serde(default)]
+    idle_minutes: u16,
+    #[serde(default)]
+    lock_hidden: bool,
 }
 #[derive(Serialize, Deserialize)]
 pub(crate) struct Settings {
@@ -121,6 +125,8 @@ impl Vault {
                     days: 0,
                     keep: 5,
                     privacy: "private".into(),
+                    idle_minutes: 0,
+                    lock_hidden: false,
                 },
                 last: 0,
                 history: vec![],
@@ -140,13 +146,15 @@ impl Vault {
     pub fn configure(&self, json: &str) -> io::Result<()> {
         let mut s = self.settings()?;
         let opt: Options = serde_json::from_str(json)?;
-        if !matches!(opt.days, 0 | 1 | 7 | 30)
+        if !matches!(opt.idle_minutes, 0 | 1 | 5 | 15 | 30 | 60 | 240)
+            || !matches!(opt.days, 0 | 1 | 7 | 30)
             || !(2..=30).contains(&opt.keep)
             || !matches!(opt.privacy.as_str(), "private" | "detailed" | "off")
         {
             return Err(invalid());
         }
         if opt.days > 0
+            && (s.options.folder != opt.folder || s.options.days == 0)
             && (!opt.folder.is_absolute()
                 || !opt.folder.is_dir()
                 || opt.folder.canonicalize()?.starts_with(&self.root))

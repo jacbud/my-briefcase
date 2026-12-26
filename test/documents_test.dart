@@ -42,7 +42,7 @@ void main() {
     expect(find.text('slow.pdf'), findsOneWidget);
     pending.complete(Uint8List(5));
     await t.pump();
-    await t.tap(find.byTooltip('Backup and reminder settings'));
+    await t.tap(find.byTooltip('Vault settings'));
     await t.pumpAndSettle();
     await t.tap(find.text('Off').first);
     await t.pumpAndSettle();
@@ -54,7 +54,7 @@ void main() {
       matching: find.byType(InputDecorator),
     );
     expect(
-      t.getTopLeft(fields.at(2)).dy - t.getBottomLeft(fields.at(1)).dy,
+      t.getTopLeft(fields.at(3)).dy - t.getBottomLeft(fields.at(2)).dy,
       greaterThanOrEqualTo(16),
     );
   });
