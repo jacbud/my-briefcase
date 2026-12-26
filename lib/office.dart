@@ -17,6 +17,18 @@ typedef WordBlock = List<List<Paragraph>>;
 typedef Sheet = ({String name, Map<int, Map<int, String>> rows, int columns});
 
 class OfficeDocument {
+  String? get heading {
+    for (final block in blocks.take(12)) {
+      if (block.length != 1) continue;
+      for (final p in block.first) {
+        if (!p.heading) continue;
+        final value = p.runs.map((r) => r.text).join().trim();
+        if (value.isNotEmpty) return value;
+      }
+    }
+    return null;
+  }
+
   final blocks = <WordBlock>[];
   final sheets = <Sheet>[];
   final _index = StringBuffer();

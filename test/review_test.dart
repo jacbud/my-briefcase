@@ -63,6 +63,20 @@ void main() {
         find.byKey(const Key('reviewTitle')),
         'Custom bill',
       );
+      await tester.tap(find.byTooltip('Suggest title from document'));
+      await tester.pumpAndSettle();
+      expect(find.text('Invoice · AX-2026'), findsOneWidget);
+      await tap('Keep current');
+      expect(find.text('Custom bill'), findsOneWidget);
+      await tester.tap(find.byTooltip('Suggest title from document'));
+      await tester.pumpAndSettle();
+      await tap('Use title');
+      expect(find.text('Invoice · AX-2026'), findsOneWidget);
+      expect(saves, 0);
+      await tester.enterText(
+        find.byKey(const Key('reviewTitle')),
+        'Custom bill',
+      );
       await tap('Original document');
       await tap(invoice);
       expect(find.byTooltip('Close preview'), findsOneWidget);

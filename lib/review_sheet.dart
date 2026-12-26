@@ -20,6 +20,8 @@ class ReviewSheet extends StatefulWidget {
     super.key,
     required this.doc,
     required this.text,
+    required this.latestText,
+    this.wordHeading,
     required this.catalogs,
     required this.templates,
     required this.entities,
@@ -28,6 +30,8 @@ class ReviewSheet extends StatefulWidget {
   });
   final Map doc, templates, entities;
   final String text;
+  final String Function() latestText;
+  final String? wordHeading;
   final List catalogs;
   final Widget preview;
   final Future<bool> Function(Map) save;
@@ -37,7 +41,8 @@ class ReviewSheet extends StatefulWidget {
 
 class _ReviewState extends State<ReviewSheet> {
   final form = GlobalKey<FormState>();
-  late String title, kind, catalog, tags;
+  late String kind, catalog, tags;
+  final title = TextEditingController();
   final fields = <String, String>{};
   final links = <String>{};
   final templates = <String, Map<String, String>>{};
@@ -50,8 +55,14 @@ class _ReviewState extends State<ReviewSheet> {
     super.initState();
     final d = widget.doc;
     final old = d['details'];
-    final hint = suggest(d['name'], widget.text, widget.catalogs);
-    title = old?['title'] ?? (d['pending'] == true ? hint.title : d['name']);
+    final hint = suggest(
+      d['name'],
+      widget.text,
+      widget.catalogs,
+      wordHeading: widget.wordHeading,
+    );
+    title.text =
+        old?['title'] ?? (d['pending'] == true ? hint.title : d['name']);
     kind = old?['kind'] ?? hint.kind;
     tags = (old?['tags'] ?? hint.tags).join(', ');
     catalog = d['catalog'];
@@ -64,6 +75,48 @@ class _ReviewState extends State<ReviewSheet> {
     for (final e in widget.entities.entries) {
       entities[e.key] = Map<String, String>.from(e.value);
     }
+  }
+
+  @override
+  void dispose() {
+    title.dispose();
+    super.dispose();
+  }
+
+  Future<void> suggestTitle() async {
+    final name = widget.doc['name'] as String;
+    final proposed = suggest(
+      name,
+      widget.latestText(),
+      widget.catalogs,
+      wordHeading: widget.wordHeading,
+    ).title;
+    final available = proposed != name && proposed != title.text.trim();
+    final apply = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Suggested title'),
+        content: Text(
+          proposed == name
+              ? 'No clear title found. If indexing is still in progress, try again when it finishes.'
+              : proposed == title.text.trim()
+              ? 'Your title already matches the suggestion.'
+              : proposed,
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(c),
+            child: Text(available ? 'Keep current' : 'Close'),
+          ),
+          if (available)
+            FilledButton(
+              onPressed: () => Navigator.pop(c, true),
+              child: const Text('Use title'),
+            ),
+        ],
+      ),
+    );
+    if (mounted && apply == true) title.text = proposed;
   }
 
   Future<void> save() async {
@@ -79,7 +132,7 @@ class _ReviewState extends State<ReviewSheet> {
     final ok = await widget.save({
       'catalog': catalog,
       'details': {
-        'title': title.trim(),
+        'title': title.text.trim(),
         'kind': kind,
         'tags': tags
             .split(',')
@@ -326,9 +379,15 @@ class _ReviewState extends State<ReviewSheet> {
       ),
       TextFormField(
         key: const Key('reviewTitle'),
-        initialValue: title,
-        decoration: const InputDecoration(labelText: 'Title'),
-        onChanged: (v) => title = v,
+        controller: title,
+        decoration: InputDecoration(
+          labelText: 'Title',
+          suffixIcon: IconButton(
+            tooltip: 'Suggest title from document',
+            icon: const Icon(Icons.auto_awesome_outlined),
+            onPressed: suggestTitle,
+          ),
+        ),
         validator: (v) => v!.trim().isEmpty ? 'Enter a title' : null,
       ),
       DropdownButtonFormField<String>(

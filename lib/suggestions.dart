@@ -1,4 +1,5 @@
 import 'search.dart';
+import 'document_title.dart';
 
 const common = {'Issuer': 'Text', 'Reference': 'Text', 'Issue date': 'Date'};
 const defaultTemplates = {
@@ -58,7 +59,12 @@ String? isoDate(String input) {
       : null;
 }
 
-Suggestion suggest(String filename, String content, List catalogs) {
+Suggestion suggest(
+  String filename,
+  String content,
+  List catalogs, {
+  String? wordHeading,
+}) {
   final raw = content.substring(0, content.length.clamp(0, 24000));
   final head = fold(
     raw.substring(0, raw.length.clamp(0, 1200)) +
@@ -156,13 +162,13 @@ Suggestion suggest(String filename, String content, List catalogs) {
   ]) {
     if (RegExp('\\b' + word + '\\b').hasMatch(head)) tags.add(word);
   }
-  final title = type == 'Generic'
-      ? filename
-      : [
-          type,
-          fields['Reference'],
-          fields['Issuer'],
-        ].whereType<String>().join(' · ');
+  final title = proposeTitle(
+    filename,
+    raw,
+    type,
+    fields,
+    wordHeading: wordHeading,
+  );
   return (
     title: title,
     kind: type,

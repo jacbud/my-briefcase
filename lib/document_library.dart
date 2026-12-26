@@ -485,6 +485,8 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
         builder: (_) => ReviewSheet(
           doc: doc,
           text: queue.text[doc['id']] ?? office?.text ?? '',
+          latestText: () => queue.text[doc['id']] ?? office?.text ?? '',
+          wordHeading: office?.heading,
           templates: templates,
           entities: entities,
           catalogs: catalogs,
