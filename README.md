@@ -2,6 +2,12 @@
 
 Windows x64 supports creating, unlocking, locking and recovering local vaults. Use test credentials only. This experimental format has no security audit or migration guarantee. Import copies originals into the active vault. Keep your original files and separate backups. Other platforms still open the sample library.
 
+## Interface preview
+
+[Unlock screen](mockups/vault-unlock.png) / [Document library](mockups/vault-home.png) / [Compact library](mockups/vault-compact.png)
+
+These Flutter screenshots use synthetic data. On Windows, run `flutter test tool/brand_preview.dart` to refresh them. The full-resolution logo is in `assets/mybriefcase.png`.
+
 ## Try it
 Extract the Windows ZIP into its own folder and launch my_briefcase.exe. Choose Create, use a new local folder under an existing writable parent and enter a test password of at least 12 characters. Save the recovery key separately before continuing. Anyone holding it can reset the password. Lock the vault and use Recover with the same folder and key to set a new password. The key stays valid after recovery.
 

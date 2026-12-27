@@ -1,12 +1,10 @@
 import 'dart:io';
+import 'brand.dart';
 import 'vault_bridge.dart';
 import 'vault_screen.dart';
 import 'package:flutter/material.dart';
 
 void main() => runApp(Briefcase(vaults: Platform.isWindows));
-const ink = Color(0xff102338),
-    green = Color(0xff066348),
-    paper = Color(0xfffaf8f3);
 const catalogs = ['Vehicles', 'Property', 'Finance'];
 const icons = [
   Icons.directions_car_outlined,
@@ -30,19 +28,7 @@ class Briefcase extends StatelessWidget {
   Widget build(BuildContext context) => MaterialApp(
     debugShowCheckedModeBanner: false,
     title: 'MyBriefcase',
-    theme: ThemeData(
-      scaffoldBackgroundColor: paper,
-      colorScheme: ColorScheme.fromSeed(
-        seedColor: green,
-        primary: green,
-        surface: paper,
-      ),
-      inputDecorationTheme: const InputDecorationTheme(
-        border: OutlineInputBorder(),
-        filled: true,
-        fillColor: Colors.white,
-      ),
-    ),
+    theme: briefcaseTheme(),
     home: vaults
         ? VaultScreen(
             call: vaultCall,
@@ -116,7 +102,7 @@ class _LibraryState extends State<Library> {
   Widget heading(String text, double size) => Text(
     text,
     style: TextStyle(
-      fontFamily: 'Georgia',
+      letterSpacing: -.5,
       fontSize: size,
       fontWeight: FontWeight.bold,
       color: ink,
@@ -130,7 +116,7 @@ class _LibraryState extends State<Library> {
         children: [
           const ListTile(
             contentPadding: EdgeInsets.zero,
-            leading: Icon(Icons.work_outline, color: Color(0xffe6bc76)),
+            leading: BrandMark(),
             title: Text(
               'MyBriefcase',
               style: TextStyle(
@@ -249,7 +235,7 @@ class _LibraryState extends State<Library> {
     return Scaffold(
       key: scaffold,
       drawer: wide ? null : Drawer(child: menu()),
-      appBar: wide ? null : AppBar(title: const Text('MyBriefcase')),
+      appBar: wide ? null : AppBar(title: const BrandHeader()),
       body: SafeArea(
         child: Row(
           children: [

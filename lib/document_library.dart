@@ -1,4 +1,5 @@
 import 'file_drop_region.dart';
+import 'brand.dart';
 import 'dart:typed_data' show Endian;
 import 'filters.dart';
 import 'review_sheet.dart';
@@ -884,15 +885,25 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
       Widget? trailing,
     }) => ListTile(
       dense: true,
+      minTileHeight: 46,
+      horizontalTitleGap: 10,
+      minLeadingWidth: 22,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
       contentPadding: const EdgeInsets.symmetric(horizontal: 12),
       selected: on,
-      selectedTileColor: const Color(0xff12634f),
-      selectedColor: Colors.white,
+      selectedTileColor: const Color(0xff164957),
+      selectedColor: mint,
       iconColor: Colors.white70,
       textColor: Colors.white,
       leading: Icon(icon, size: 20),
-      title: Text(label, overflow: TextOverflow.ellipsis),
+      title: Text(
+        label,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(
+          fontSize: 14,
+          fontWeight: on ? FontWeight.w600 : FontWeight.w400,
+        ),
+      ),
       trailing: trailing,
       onTap: tap,
     );
@@ -909,7 +920,7 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
       ),
     );
     return Material(
-      color: const Color(0xff102338),
+      color: ink,
       child: SizedBox(
         width: 238,
         child: IgnorePointer(
@@ -957,6 +968,11 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
                   activeSearch == key,
                   trailing: IconButton(
                     tooltip: 'Remove saved search',
+                    constraints: const BoxConstraints.tightFor(
+                      width: 30,
+                      height: 36,
+                    ),
+                    padding: EdgeInsets.zero,
                     onPressed: () => removeSaved(key),
                     icon: const Icon(Icons.close, size: 16),
                   ),
@@ -1020,8 +1036,8 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
   Widget sectionTitle(String value) => Text(
     value,
     style: const TextStyle(
-      fontFamily: 'Georgia',
-      fontSize: 21,
+      letterSpacing: -.4,
+      fontSize: 19,
       color: Color(0xff102338),
       fontWeight: FontWeight.bold,
     ),
@@ -1029,12 +1045,36 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
   Widget homePanel() => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
+      if (wide) ...[
+        Row(
+          children: [
+            const Expanded(
+              child: Text(
+                'Your library',
+                style: TextStyle(
+                  color: ink,
+                  fontWeight: FontWeight.w700,
+                  fontSize: 28,
+                  letterSpacing: -.9,
+                ),
+              ),
+            ),
+            const Icon(Icons.shield_outlined, size: 16, color: green),
+            const SizedBox(width: 6),
+            const Text(
+              'Local vault',
+              style: TextStyle(fontWeight: FontWeight.w500, color: green),
+            ),
+          ],
+        ),
+        const SizedBox(height: 16),
+      ],
       ...deadlinePanel(),
       if (awaiting > 0)
         Padding(
           padding: const EdgeInsets.only(bottom: 16),
           child: Material(
-            color: const Color(0xffdef2e7),
+            color: const Color(0xffd9f6ec),
             borderRadius: BorderRadius.circular(14),
             child: ListTile(
               leading: const Icon(
@@ -1046,7 +1086,7 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
                     ? '1 document to review'
                     : '$awaiting documents to review',
               ),
-              trailing: const Icon(Icons.arrow_forward),
+              trailing: const Icon(Icons.arrow_forward_rounded, color: green),
               onTap: destinations[2].tap,
             ),
           ),
@@ -1067,30 +1107,17 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
       else
         Wrap(
           spacing: 10,
+          crossAxisAlignment: WrapCrossAlignment.center,
           runSpacing: 8,
           children: [
-            for (final c in pins)
-              OutlinedButton.icon(
-                style: OutlinedButton.styleFrom(
-                  backgroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 18,
-                    vertical: 16,
-                  ),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                ),
-                icon: const Icon(Icons.folder_outlined),
-                label: Text(
-                  c +
-                      '  ·  ' +
-                      docs
-                          .where((d) => !d['trash'] && d['catalog'] == c)
-                          .length
-                          .toString(),
-                ),
-                onPressed: () => browse(c),
+            for (final (index, c) in pins.indexed)
+              _PinnedFolder(
+                label: c,
+                count: docs
+                    .where((d) => !d['trash'] && d['catalog'] == c)
+                    .length,
+                index: index,
+                onTap: () => browse(c),
               ),
             if (pins.length < catalogs.length)
               IconButton(
@@ -1190,7 +1217,12 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
     return Column(
       children: [
         Padding(
-          padding: EdgeInsets.fromLTRB(wide ? 28 : 12, 16, 12, 6),
+          padding: EdgeInsets.fromLTRB(
+            wide ? 28 : 12,
+            wide ? 24 : 12,
+            wide ? 24 : 12,
+            wide ? 14 : 6,
+          ),
           child: Row(
             children: [
               Expanded(
@@ -1206,7 +1238,24 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
                     prefixIcon: const Icon(Icons.search),
                     hintText: trash ? 'Search filenames' : 'Search documents',
                     suffixIcon: query.isEmpty
-                        ? null
+                        ? (wide
+                              ? const Padding(
+                                  padding: EdgeInsets.symmetric(horizontal: 14),
+                                  child: Column(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Text(
+                                        'Ctrl + K',
+                                        style: TextStyle(
+                                          color: muted,
+                                          fontSize: 12,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                )
+                              : null)
                         : IconButton(
                             tooltip: 'Clear search',
                             onPressed: () {
@@ -1422,26 +1471,33 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
                     Column(
                       children: [
                         ListTile(
-                          contentPadding: EdgeInsets.zero,
+                          contentPadding: EdgeInsets.symmetric(
+                            horizontal: wide ? 16 : 8,
+                          ),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.vertical(
+                              top: i == 1
+                                  ? const Radius.circular(14)
+                                  : Radius.zero,
+                              bottom: i == visible.length
+                                  ? const Radius.circular(14)
+                                  : Radius.zero,
+                            ),
+                          ),
+                          tileColor: Colors.white,
+                          hoverColor: const Color(0xffe8f7f2),
+                          subtitleTextStyle: const TextStyle(
+                            fontFamily: 'Segoe UI',
+                            fontSize: 13,
+                            height: 1.45,
+                            color: muted,
+                          ),
                           leading: selecting
                               ? Checkbox(
                                   value: checked.contains(d['id']),
                                   onChanged: (_) => toggle(d['id']),
                                 )
-                              : Container(
-                                  width: 40,
-                                  height: 44,
-                                  decoration: BoxDecoration(
-                                    color: const Color(0xffe6eee9),
-                                    borderRadius: BorderRadius.circular(10),
-                                  ),
-                                  child: Icon(
-                                    d['name'].toLowerCase().endsWith('.pdf')
-                                        ? Icons.picture_as_pdf_outlined
-                                        : Icons.description_outlined,
-                                    color: const Color(0xff175849),
-                                  ),
-                                ),
+                              : FileBadge(d['name']),
                           title: Text(
                             displayTitle(d),
                             maxLines: 1,
@@ -1468,7 +1524,8 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
                                 ),
                           onTap: () => selecting ? toggle(d['id']) : select(d),
                         ),
-                        const Divider(height: 1),
+                        if (i != visible.length)
+                          const Divider(height: 1, color: edge),
                       ],
                     ),
                   );
@@ -1509,17 +1566,29 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
               autofocus: true,
               child: Scaffold(
                 appBar: AppBar(
-                  backgroundColor: const Color(0xff102338),
-                  foregroundColor: Colors.white,
-                  title: const Text('MyBriefcase'),
+                  backgroundColor: Colors.white,
+                  foregroundColor: ink,
+                  toolbarHeight: wide ? 72 : 60,
+                  titleSpacing: wide ? 22 : 12,
+                  shape: const Border(bottom: BorderSide(color: edge)),
+                  title: const BrandHeader(),
                   actions: [
                     FilledButton.icon(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: green,
+                        foregroundColor: Colors.white,
+                        padding: EdgeInsets.symmetric(
+                          horizontal: wide ? 20 : 12,
+                          vertical: 12,
+                        ),
+                      ),
                       onPressed: busy || token.isEmpty
                           ? null
                           : () => perform('import'),
                       icon: const Icon(Icons.add),
                       label: const Text('Import'),
                     ),
+                    SizedBox(width: wide ? 16 : 4),
                     IconButton(
                       tooltip: 'Create encrypted backup',
                       icon: const Icon(Icons.backup_outlined),
@@ -1537,6 +1606,7 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
                       onPressed: widget.lock,
                       icon: const Icon(Icons.lock_outline),
                     ),
+                    SizedBox(width: wide ? 18 : 4),
                   ],
                 ),
                 body: Row(
@@ -1593,4 +1663,59 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
             ),
           ),
         );
+}
+
+class _PinnedFolder extends StatelessWidget {
+  const _PinnedFolder({
+    required this.label,
+    required this.count,
+    required this.index,
+    required this.onTap,
+  });
+  final String label;
+  final int count, index;
+  final VoidCallback onTap;
+  @override
+  Widget build(BuildContext context) {
+    const colors = [
+      green,
+      Color(0xff4764aa),
+      Color(0xff996324),
+      Color(0xff765299),
+    ];
+    final tone = colors[index % colors.length];
+    return OutlinedButton(
+      onPressed: onTap,
+      style: OutlinedButton.styleFrom(
+        backgroundColor: Colors.white,
+        foregroundColor: ink,
+        side: const BorderSide(color: edge),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 32,
+            height: 32,
+            decoration: BoxDecoration(
+              color: tone.withValues(alpha: .1),
+              borderRadius: BorderRadius.circular(9),
+            ),
+            child: Icon(Icons.folder_rounded, size: 19, color: tone),
+          ),
+          const SizedBox(width: 10),
+          Flexible(
+            child: Text(label, overflow: TextOverflow.ellipsis, maxLines: 1),
+          ),
+          const SizedBox(width: 14),
+          Text(
+            count.toString(),
+            style: const TextStyle(color: muted, fontSize: 13),
+          ),
+        ],
+      ),
+    );
+  }
 }
