@@ -1,10 +1,24 @@
+import 'appearance.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'dart:io';
 import 'brand.dart';
 import 'vault_bridge.dart';
 import 'vault_screen.dart';
 import 'package:flutter/material.dart';
 
-void main() => runApp(Briefcase(vaults: Platform.isWindows));
+void main() {
+  final binding = WidgetsFlutterBinding.ensureInitialized();
+  final root =
+      Platform.environment['LOCALAPPDATA'] ??
+      Platform.environment['HOME'] ??
+      Directory.systemTemp.parent.path;
+  appearance.load(
+    File('$root/MyBriefcase/preferences.json'),
+    binding.platformDispatcher.locale.languageCode,
+  );
+  runApp(Briefcase(vaults: Platform.isWindows));
+}
+
 const catalogs = ['Vehicles', 'Property', 'Finance'];
 const icons = [
   Icons.directions_car_outlined,
@@ -25,28 +39,36 @@ class Briefcase extends StatelessWidget {
   const Briefcase({super.key, this.vaults = false});
   final bool vaults;
   @override
-  Widget build(BuildContext context) => MaterialApp(
-    debugShowCheckedModeBanner: false,
-    title: 'MyBriefcase',
-    theme: briefcaseTheme(),
-    home: vaults
-        ? VaultScreen(
-            call: vaultCall,
-            documents: documents,
-            root:
-                "${Platform.environment['LOCALAPPDATA']}/MyBriefcase-Personal",
-            demo: const Scaffold(
-              body: SafeArea(
-                child: Column(
-                  children: [
-                    BackButton(),
-                    Expanded(child: Library()),
-                  ],
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: appearance,
+    builder: (_, __) => MaterialApp(
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
+      supportedLocales: const [Locale('en'), Locale('pl')],
+      locale: Locale(appearance.language),
+      themeMode: appearance.mode,
+      darkTheme: briefcaseTheme(dark: true),
+      debugShowCheckedModeBanner: false,
+      title: 'MyBriefcase',
+      theme: briefcaseTheme(),
+      home: vaults
+          ? VaultScreen(
+              call: vaultCall,
+              documents: documents,
+              root:
+                  "${Platform.environment['LOCALAPPDATA']}/MyBriefcase-Personal",
+              demo: const Scaffold(
+                body: SafeArea(
+                  child: Column(
+                    children: [
+                      BackButton(),
+                      Expanded(child: Library()),
+                    ],
+                  ),
                 ),
               ),
-            ),
-          )
-        : const Library(),
+            )
+          : Library(),
+    ),
   );
 }
 
@@ -105,7 +127,7 @@ class _LibraryState extends State<Library> {
       letterSpacing: -.5,
       fontSize: size,
       fontWeight: FontWeight.bold,
-      color: ink,
+      color: context.palette.onSurface,
     ),
   );
   Widget menu() => Material(
@@ -146,7 +168,7 @@ class _LibraryState extends State<Library> {
                     ? Icons.inbox_outlined
                     : Icons.description_outlined,
               ),
-              title: Text(item),
+              title: Text(tr(item)),
               onTap: () {
                 if (scaffold.currentState?.isDrawerOpen ?? false) {
                   Navigator.pop(context);
@@ -159,7 +181,7 @@ class _LibraryState extends State<Library> {
     ),
   );
   Widget preview(Doc d) => Card(
-    color: Colors.white,
+    color: context.palette.surface,
     child: Padding(
       padding: const EdgeInsets.all(24),
       child: Column(
@@ -167,39 +189,39 @@ class _LibraryState extends State<Library> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'SAMPLE PDF   /   ${d.folder}',
-            style: const TextStyle(color: green, letterSpacing: 1.5),
+            'SAMPLE PDF   /   ${tr(d.folder)}',
+            style: TextStyle(color: green, letterSpacing: 1.5),
           ),
-          const Divider(height: 32),
+          Divider(height: 32),
           heading(d.title, 23),
-          const SizedBox(height: 18),
-          Text(d.body, style: const TextStyle(height: 1.9)),
+          SizedBox(height: 18),
+          Text(d.body, style: TextStyle(height: 1.9)),
         ],
       ),
     ),
   );
   Widget review() => pending.isEmpty
-      ? const Text('Inbox is empty')
+      ? Text(tr('Inbox is empty'))
       : Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             preview(pending.first),
-            const SizedBox(height: 18),
-            heading('Suggested details', 20),
-            const SizedBox(height: 14),
+            SizedBox(height: 18),
+            heading(tr('Suggested details'), 20),
+            SizedBox(height: 14),
             TextField(
               key: const Key('title'),
               controller: title,
-              decoration: const InputDecoration(labelText: 'Title'),
+              decoration: InputDecoration(labelText: tr('Title')),
               onChanged: (_) => setState(() {}),
             ),
-            const SizedBox(height: 16),
+            SizedBox(height: 16),
             DropdownButtonFormField<String>(
               value: folder,
-              decoration: const InputDecoration(labelText: 'Catalog'),
+              decoration: InputDecoration(labelText: tr('Catalog')),
               items: [
                 for (final c in catalogs)
-                  DropdownMenuItem(value: c, child: Text(c)),
+                  DropdownMenuItem(value: c, child: Text(tr(c))),
               ],
               onChanged: (v) => setState(() => folder = v!),
             ),
@@ -215,7 +237,7 @@ class _LibraryState extends State<Library> {
                       ));
                       go('Home');
                     },
-              child: const Text('Approve & file'),
+              child: Text(tr('Approve & file')),
             ),
           ],
         );
@@ -228,7 +250,7 @@ class _LibraryState extends State<Library> {
     final results = [
       for (final d in [...docs, if (q.isNotEmpty) ...pending])
         if (q.isNotEmpty
-            ? normalize('${d.title} ${d.body} ${d.folder}').contains(q)
+            ? normalize('${d.title} ${d.body} ${tr(d.folder)}').contains(q)
             : !catalogs.contains(page) || page == d.folder)
           d,
     ];
@@ -248,8 +270,10 @@ class _LibraryState extends State<Library> {
                     key: ValueKey(page),
                     padding: EdgeInsets.all(wide ? 36 : 16),
                     children: [
-                      const Text(
-                        'DEMO   /   Sample documents only · Changes reset on restart',
+                      Text(
+                        tr(
+                          'DEMO   /   Sample documents only · Changes reset on restart',
+                        ),
                         style: TextStyle(
                           color: green,
                           fontWeight: FontWeight.w600,
@@ -262,25 +286,25 @@ class _LibraryState extends State<Library> {
                           controller: search,
                           onChanged: (_) => setState(() {}),
                           decoration: InputDecoration(
-                            prefixIcon: const Icon(Icons.search),
-                            hintText: 'Search documents',
+                            prefixIcon: Icon(Icons.search),
+                            hintText: tr('Search documents'),
                             suffixIcon: q.isEmpty
                                 ? null
                                 : IconButton(
-                                    icon: const Icon(Icons.close),
+                                    icon: Icon(Icons.close),
                                     onPressed: () => setState(search.clear),
                                   ),
                           ),
                         ),
-                      const SizedBox(height: 20),
+                      SizedBox(height: 20),
                       heading(
                         page == 'Inbox'
-                            ? 'Inbox review'
+                            ? tr('Inbox review')
                             : home
-                            ? 'Personal vault'
+                            ? tr('Personal vault')
                             : q.isNotEmpty
-                            ? 'Search results'
-                            : page,
+                            ? tr('Search results')
+                            : tr(page),
                         32,
                       ),
                       const SizedBox(height: 18),
@@ -293,16 +317,16 @@ class _LibraryState extends State<Library> {
                               shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(12),
                               ),
-                              tileColor: const Color(0xffdcefe4),
-                              leading: const Icon(Icons.inbox_outlined),
-                              title: const Text('1 document ready for review'),
+                              tileColor: context.palette.secondaryContainer,
+                              leading: Icon(Icons.inbox_outlined),
+                              title: Text(tr('1 document ready for review')),
                               trailing: FilledButton(
                                 onPressed: () => go('Inbox'),
-                                child: const Text('Review'),
+                                child: Text(tr('Review')),
                               ),
                             ),
-                          const SizedBox(height: 26),
-                          heading('Pinned catalogs', 21),
+                          SizedBox(height: 26),
+                          heading(tr('Pinned catalogs'), 21),
                           const SizedBox(height: 12),
                           Wrap(
                             spacing: 10,
@@ -318,15 +342,14 @@ class _LibraryState extends State<Library> {
                                   ),
                                   onPressed: () => go(catalogs[i]),
                                   icon: Icon(icons[i]),
-                                  label: Text(catalogs[i]),
+                                  label: Text(tr(catalogs[i])),
                                 ),
                             ],
                           ),
-                          const SizedBox(height: 28),
-                          heading('Recent documents', 21),
+                          SizedBox(height: 28),
+                          heading(tr('Recent documents'), 21),
                         ],
-                        if (results.isEmpty)
-                          const Text('No matching documents'),
+                        if (results.isEmpty) Text(tr('No matching documents')),
                         for (final d in results) ...[
                           const Divider(),
                           ListTile(
@@ -339,7 +362,7 @@ class _LibraryState extends State<Library> {
                               ),
                             ),
                             title: Text(d.title),
-                            subtitle: Text('PDF · ${d.folder}'),
+                            subtitle: Text('PDF · ${tr(d.folder)}'),
                             trailing: const Icon(Icons.chevron_right),
                             onTap: () => showDialog<void>(
                               context: context,
@@ -350,7 +373,7 @@ class _LibraryState extends State<Library> {
                                 actions: [
                                   TextButton(
                                     onPressed: () => Navigator.pop(ctx),
-                                    child: const Text('Close'),
+                                    child: Text(tr('Close')),
                                   ),
                                 ],
                               ),

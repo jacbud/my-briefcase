@@ -147,7 +147,9 @@ extension GridCards on _DocumentLibraryState {
       margin: EdgeInsets.zero,
       clipBehavior: Clip.antiAlias,
       elevation: 0,
-      color: marked ? const Color(0xffdef2e7) : Colors.white,
+      color: marked
+          ? context.palette.secondaryContainer
+          : context.palette.surface,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(14),
         side: BorderSide(
@@ -207,7 +209,7 @@ extension GridCards on _DocumentLibraryState {
                           ext.toUpperCase(),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
+                          style: TextStyle(
                             color: Colors.white,
                             fontSize: 10,
                             fontWeight: FontWeight.w700,
@@ -229,8 +231,8 @@ extension GridCards on _DocumentLibraryState {
                               )
                             : IconButton(
                                 tooltip: star
-                                    ? 'Remove from favorites'
-                                    : 'Add to favorites',
+                                    ? tr('Remove from favorites')
+                                    : tr('Add to favorites'),
                                 onPressed: () => preference('favorite', id: id),
                                 icon: Icon(
                                   star ? Icons.star : Icons.star_border,
@@ -256,17 +258,17 @@ extension GridCards on _DocumentLibraryState {
                       displayTitle(d),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontWeight: FontWeight.w600),
+                      style: TextStyle(fontWeight: FontWeight.w600),
                     ),
                   ),
                   const SizedBox(height: 4),
                   SizedBox(
                     height: 36,
                     child: DefaultTextStyle(
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12,
                         height: 1.4,
-                        color: Color(0xff536960),
+                        color: context.palette.onSurfaceVariant,
                       ),
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,

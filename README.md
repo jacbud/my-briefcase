@@ -4,6 +4,10 @@ Windows x64 supports creating, unlocking, locking and recovering local vaults. U
 
 ## Interface preview
 
+Use the sliders icon on the unlock screen or library toolbar to choose English or Polish and System, Light or Dark appearance. On first launch the app follows the device theme and selects Polish for a Polish system locale, otherwise English. Windows saves these two choices in `%LOCALAPPDATA%\MyBriefcase\preferences.json` outside the vault. Changing language keeps your document titles, catalogs and saved data intact.
+
+[Polish unlock screen](mockups/pl-unlock.png) / [Polish library in dark mode](mockups/pl-library.png) / [Compact Polish library](mockups/pl-mobile.png)
+
 [Unlock screen](mockups/vault-unlock.png) / [Document library](mockups/vault-home.png) / [Compact library](mockups/vault-compact.png)
 
 These Flutter screenshots use synthetic data. On Windows, run `flutter test tool/brand_preview.dart` to refresh them. The full-resolution logo is in `assets/mybriefcase.png`.

@@ -1,3 +1,4 @@
+import 'appearance.dart';
 import 'package:flutter/material.dart';
 
 const ink = Color(0xff0c273b);
@@ -7,40 +8,48 @@ const mint = Color(0xff78e6c1);
 const muted = Color(0xff566b79);
 const edge = Color(0xffdce5e8);
 
-ThemeData briefcaseTheme() {
+ThemeData briefcaseTheme({bool dark = false}) {
+  final surface = dark ? const Color(0xff162e40) : Colors.white;
+  final text = dark ? const Color(0xffedf5f7) : ink;
+  final border = dark ? const Color(0xff385365) : edge;
+  final secondary = dark ? const Color(0xffb0c6d3) : muted;
+  final accent = dark ? mint : green;
   final scheme = ColorScheme.fromSeed(
     seedColor: green,
-    primary: green,
-    onPrimary: Colors.white,
-    surface: Colors.white,
-    onSurface: ink,
-    onSurfaceVariant: muted,
-    secondaryContainer: const Color(0xffd5f6ea),
-    onSecondaryContainer: const Color(0xff065b48),
-    outlineVariant: edge,
+    brightness: dark ? Brightness.dark : Brightness.light,
+    primary: accent,
+    onPrimary: dark ? ink : Colors.white,
+    surface: surface,
+    onSurface: text,
+    onSurfaceVariant: secondary,
+    secondaryContainer: dark
+        ? const Color(0xff164957)
+        : const Color(0xffd5f6ea),
+    onSecondaryContainer: dark ? mint : const Color(0xff065b48),
+    outlineVariant: border,
   );
   final radius = BorderRadius.circular(12);
   final shape = RoundedRectangleBorder(borderRadius: radius);
   final line = OutlineInputBorder(
     borderRadius: radius,
-    borderSide: const BorderSide(color: Color(0xffcbd7dc)),
+    borderSide: BorderSide(color: dark ? border : const Color(0xffcbd7dc)),
   );
   return ThemeData(
     useMaterial3: true,
     fontFamily: 'Segoe UI',
     colorScheme: scheme,
-    scaffoldBackgroundColor: paper,
-    dividerColor: edge,
-    dividerTheme: const DividerThemeData(color: edge, thickness: 1),
-    appBarTheme: const AppBarTheme(
-      backgroundColor: Colors.white,
-      foregroundColor: ink,
+    scaffoldBackgroundColor: dark ? const Color(0xff091d2b) : paper,
+    dividerColor: border,
+    dividerTheme: DividerThemeData(color: border, thickness: 1),
+    appBarTheme: AppBarTheme(
+      backgroundColor: surface,
+      foregroundColor: text,
       surfaceTintColor: Colors.transparent,
       elevation: 0,
       scrolledUnderElevation: 0,
       titleTextStyle: TextStyle(
         fontFamily: 'Segoe UI',
-        color: ink,
+        color: text,
         fontWeight: FontWeight.w700,
         fontSize: 20,
         letterSpacing: -.5,
@@ -60,23 +69,23 @@ ThemeData briefcaseTheme() {
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
         shape: shape,
-        side: const BorderSide(color: edge),
+        side: BorderSide(color: border),
       ),
     ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
-      fillColor: Colors.white,
+      fillColor: surface,
       border: line,
       enabledBorder: line,
       focusedBorder: line.copyWith(
-        borderSide: const BorderSide(color: green, width: 1.6),
+        borderSide: BorderSide(color: accent, width: 1.6),
       ),
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 17),
-      prefixIconColor: muted,
+      prefixIconColor: secondary,
     ),
-    iconTheme: const IconThemeData(color: muted),
+    iconTheme: IconThemeData(color: secondary),
     dialogTheme: DialogThemeData(
-      backgroundColor: Colors.white,
+      backgroundColor: surface,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
     ),
   );
@@ -101,7 +110,7 @@ class BrandHeader extends StatelessWidget {
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (_, box) => Row(
       children: [
-        const BrandMark(),
+        BrandMark(size: box.maxWidth.clamp(0, 42).toDouble()),
         if (box.maxWidth >= 200) ...[
           const SizedBox(width: 10),
           const Flexible(
@@ -129,13 +138,19 @@ class VaultFrame extends StatelessWidget {
   Widget build(BuildContext context) {
     final wide = MediaQuery.sizeOf(context).width >= 900;
     return Container(
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xffe1f4ee), Color(0xfff5f8f8), Color(0xffe1eaf2)],
-        ),
-      ),
+      decoration: context.night
+          ? const BoxDecoration(color: ink)
+          : const BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [
+                  Color(0xffe1f4ee),
+                  Color(0xfff5f8f8),
+                  Color(0xffe1eaf2),
+                ],
+              ),
+            ),
       child: Center(
         child: SingleChildScrollView(
           padding: EdgeInsets.all(wide ? 40 : 14),
@@ -143,7 +158,7 @@ class VaultFrame extends StatelessWidget {
             constraints: BoxConstraints(maxWidth: wide ? 920 : 486),
             clipBehavior: Clip.antiAlias,
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: context.palette.surface,
               borderRadius: BorderRadius.circular(26),
               boxShadow: const [
                 BoxShadow(
@@ -163,7 +178,7 @@ class VaultFrame extends StatelessWidget {
                     width: 344,
                     child: CustomPaint(
                       painter: const _Fold(),
-                      child: const Padding(
+                      child: Padding(
                         padding: EdgeInsets.all(32),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -181,7 +196,7 @@ class VaultFrame extends StatelessWidget {
                             ),
                             SizedBox(height: 12),
                             Text(
-                              'Your private document library',
+                              tr('Your private document library'),
                               style: TextStyle(
                                 fontSize: 17,
                                 color: Color(0xffc6d9e3),
@@ -197,7 +212,7 @@ class VaultFrame extends StatelessWidget {
                                 ),
                                 SizedBox(width: 8),
                                 Text(
-                                  'Encrypted on this device',
+                                  tr('Encrypted on this device'),
                                   style: TextStyle(
                                     color: Colors.white,
                                     fontWeight: FontWeight.w500,
@@ -221,7 +236,7 @@ class VaultFrame extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       if (!wide && MediaQuery.sizeOf(context).height < 690) ...[
-                        const Row(
+                        Row(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
                             BrandMark(size: 38),
@@ -229,7 +244,7 @@ class VaultFrame extends StatelessWidget {
                             Text(
                               'MyBriefcase',
                               style: TextStyle(
-                                color: ink,
+                                color: context.palette.onSurface,
                                 fontWeight: FontWeight.w700,
                                 fontSize: 21,
                               ),
@@ -239,14 +254,14 @@ class VaultFrame extends StatelessWidget {
                         const SizedBox(height: 12),
                       ] else if (!wide) ...[
                         const Center(child: BrandMark(size: 58)),
-                        const SizedBox(height: 6),
-                        const Text(
+                        SizedBox(height: 6),
+                        Text(
                           'MyBriefcase',
                           textAlign: TextAlign.center,
                           style: TextStyle(
                             fontSize: 24,
                             fontWeight: FontWeight.w700,
-                            color: ink,
+                            color: context.palette.onSurface,
                             letterSpacing: -.6,
                           ),
                         ),
@@ -256,6 +271,7 @@ class VaultFrame extends StatelessWidget {
                     ],
                   ),
                 ),
+                const Positioned(right: 4, top: 4, child: AppearanceButton()),
               ],
             ),
           ),
@@ -306,7 +322,7 @@ class FileBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ext = name.split('.').last.toLowerCase();
-    final (color, icon) = switch (ext) {
+    final (base, icon) = switch (ext) {
       'pdf' => (const Color(0xffb0423c), Icons.picture_as_pdf_outlined),
       'xlsx' || 'csv' => (green, Icons.table_chart_outlined),
       'docx' => (const Color(0xff3467b7), Icons.description_outlined),
@@ -319,6 +335,7 @@ class FileBadge extends StatelessWidget {
       'tiff' => (const Color(0xff7959ac), Icons.image_outlined),
       _ => (muted, Icons.insert_drive_file_outlined),
     };
+    final color = Color.lerp(base, Colors.white, context.night ? 0.45 : 0)!;
     return Container(
       width: 42,
       height: 46,

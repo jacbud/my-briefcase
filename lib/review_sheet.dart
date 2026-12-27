@@ -1,3 +1,5 @@
+import 'appearance.dart';
+import 'brand.dart';
 import 'dart:math';
 import 'package:flutter/material.dart';
 import 'suggestions.dart';
@@ -8,7 +10,7 @@ String metadata(Map doc, Map entities) {
   final info = doc['details'];
   if (info == null) return '';
   return [
-    info['kind'],
+    kindLabel(info['kind']),
     ...info['tags'],
     for (final value in info['fields'].values)
       entities[value]?['name'] ?? value,
@@ -89,9 +91,9 @@ class _ReviewState extends State<ReviewSheet> {
         if (learned.entity != null) {
           links.add(learned.entity!);
           recognized =
-              'Suggested entity: ' +
+              tr('Suggested entity: ') +
               learned.issuer +
-              '. Uncheck it below to remove the link.';
+              tr('. Uncheck it below to remove the link.');
         }
       }
     }
@@ -121,23 +123,25 @@ class _ReviewState extends State<ReviewSheet> {
     final apply = await showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
-        title: const Text('Suggested title'),
+        title: Text(tr('Suggested title')),
         content: Text(
           proposed == name
-              ? 'No clear title found. If indexing is still in progress, try again when it finishes.'
+              ? tr(
+                  'No clear title found. If indexing is still in progress, try again when it finishes.',
+                )
               : proposed == title.text.trim()
-              ? 'Your title already matches the suggestion.'
+              ? tr('Your title already matches the suggestion.')
               : proposed,
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(c),
-            child: Text(available ? 'Keep current' : 'Close'),
+            child: Text(available ? tr('Keep current') : tr('Close')),
           ),
           if (available)
             FilledButton(
               onPressed: () => Navigator.pop(c, true),
-              child: const Text('Use title'),
+              child: Text(tr('Use title')),
             ),
         ],
       ),
@@ -178,11 +182,13 @@ class _ReviewState extends State<ReviewSheet> {
     } else {
       setState(() {
         saving = false;
-        error = 'Could not save. Check the fields and try again.';
+        error = tr('Could not save. Check the fields and try again.');
       });
     }
   }
 
+  String fieldLabel(String name) =>
+      defaultTemplates[kind]?.containsKey(name) == true ? tr(name) : name;
   Future<void> add(String what) async {
     final field = what == 'field', entity = what == 'entity';
     var label = '', type = field ? 'Text' : 'Person', extra = '', message = '';
@@ -190,7 +196,13 @@ class _ReviewState extends State<ReviewSheet> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, refresh) => AlertDialog(
-          title: Text('New ' + what),
+          title: Text(
+            field
+                ? tr('Add field')
+                : entity
+                ? tr('New entity')
+                : tr('New template'),
+          ),
           content: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -198,13 +210,13 @@ class _ReviewState extends State<ReviewSheet> {
                 TextField(
                   autofocus: true,
                   maxLength: 80,
-                  decoration: const InputDecoration(labelText: 'Name'),
+                  decoration: InputDecoration(labelText: tr('Name')),
                   onChanged: (v) => label = v.trim(),
                 ),
                 if (field)
                   DropdownButtonFormField<String>(
                     value: type,
-                    decoration: const InputDecoration(labelText: 'Field type'),
+                    decoration: InputDecoration(labelText: tr('Field type')),
                     items: [
                       for (final f in [
                         'Text',
@@ -216,16 +228,18 @@ class _ReviewState extends State<ReviewSheet> {
                         'Choice',
                         'Entity',
                       ])
-                        DropdownMenuItem(value: f, child: Text(f)),
+                        DropdownMenuItem(value: f, child: Text(tr(f))),
                     ],
                     onChanged: (v) => refresh(() => type = v!),
                   ),
                 if (entity)
                   TextFormField(
                     initialValue: type,
-                    decoration: const InputDecoration(
-                      labelText: 'Type',
-                      helperText: 'Person, vehicle, property or your own type',
+                    decoration: InputDecoration(
+                      labelText: tr('Type'),
+                      helperText: tr(
+                        'Person, vehicle, property or your own type',
+                      ),
                     ),
                     onChanged: (v) => type = v.trim(),
                   ),
@@ -233,8 +247,8 @@ class _ReviewState extends State<ReviewSheet> {
                   TextField(
                     decoration: InputDecoration(
                       labelText: entity
-                          ? 'Notes'
-                          : 'Choices separated by commas',
+                          ? tr('Notes')
+                          : tr('Choices separated by commas'),
                     ),
                     onChanged: (v) => extra = v.trim(),
                   ),
@@ -245,7 +259,7 @@ class _ReviewState extends State<ReviewSheet> {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx),
-              child: const Text('Cancel'),
+              child: Text(tr('Cancel')),
             ),
             FilledButton(
               onPressed: () {
@@ -263,12 +277,14 @@ class _ReviewState extends State<ReviewSheet> {
                                     .toSet()
                                     .length <
                                 2))) {
-                  refresh(() => message = 'Check the name, type and choices.');
+                  refresh(
+                    () => message = tr('Check the name, type and choices.'),
+                  );
                   return;
                 }
                 Navigator.pop(ctx, true);
               },
-              child: const Text('Add'),
+              child: Text(tr('Add')),
             ),
           ],
         ),
@@ -308,18 +324,26 @@ class _ReviewState extends State<ReviewSheet> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text('Remove ' + label + ' from ' + kind + '?'),
-        content: const Text(
-          'Existing values will be kept under Other saved values. This change takes effect when you save the document.',
+        title: Text(
+          tr('Remove ') +
+              fieldLabel(label) +
+              tr(' from ') +
+              kindLabel(kind) +
+              '?',
+        ),
+        content: Text(
+          tr(
+            'Existing values will be kept under Other saved values. This change takes effect when you save the document.',
+          ),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancel'),
+            child: Text(tr('Cancel')),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Remove field'),
+            child: Text(tr('Remove field')),
           ),
         ],
       ),
@@ -335,7 +359,7 @@ class _ReviewState extends State<ReviewSheet> {
     final value = fields[label] ?? '';
     if (type == 'Checkbox')
       return CheckboxListTile(
-        title: Text(label),
+        title: Text(fieldLabel(label)),
         value: value == 'Yes',
         onChanged: (v) => setState(() => fields[label] = v! ? 'Yes' : 'No'),
       );
@@ -347,14 +371,14 @@ class _ReviewState extends State<ReviewSheet> {
         key: ValueKey([kind, label, type].join('/')),
         isExpanded: true,
         value: options.contains(value) ? value : '',
-        decoration: InputDecoration(labelText: label),
+        decoration: InputDecoration(labelText: fieldLabel(label)),
         items: [
           for (final item in ['', ...options])
             DropdownMenuItem(
               value: item,
               child: Text(
                 item.isEmpty
-                    ? 'None'
+                    ? tr('None')
                     : type == 'Entity'
                     ? entities[item]!['name']!
                     : item,
@@ -373,9 +397,9 @@ class _ReviewState extends State<ReviewSheet> {
       onChanged: (v) => fields[label] = v,
       maxLines: type == 'Long text' ? 3 : 1,
       decoration: InputDecoration(
-        labelText: label,
+        labelText: fieldLabel(label),
         hintText: switch (type) {
-          'Date' => 'YYYY-MM-DD',
+          'Date' => tr('YYYY-MM-DD'),
           'Currency' => '120.00 PLN',
           _ => null,
         },
@@ -383,13 +407,13 @@ class _ReviewState extends State<ReviewSheet> {
       validator: (v) {
         final s = v!.trim();
         if (s.isEmpty) return null;
-        if (type == 'Date' && isoDate(s) == null) return 'Use YYYY-MM-DD';
+        if (type == 'Date' && isoDate(s) == null) return tr('Use YYYY-MM-DD');
         if (type == 'Number' &&
             num.tryParse(s.replaceAll(',', '.'))?.isFinite != true)
-          return 'Enter a number';
+          return tr('Enter a number');
         if (type == 'Currency' &&
             !RegExp(r'^-?\d+(?:[.,]\d{1,2})?\s+[a-zA-Z]{3}$').hasMatch(s))
-          return 'Include a currency code, e.g. 120 PLN';
+          return tr('Include a currency code, e.g. 120 PLN');
         return null;
       },
     );
@@ -400,40 +424,45 @@ class _ReviewState extends State<ReviewSheet> {
     final doc = widget.doc;
     final controls = <Widget>[
       Text(
-        'Check the suggested details against the original. Changes are saved on approval.',
+        tr(
+          'Check the suggested details against the original. Changes are saved on approval.',
+        ),
         style: Theme.of(context).textTheme.bodyMedium,
       ),
       TextFormField(
         key: const Key('reviewTitle'),
         controller: title,
         decoration: InputDecoration(
-          labelText: 'Title',
+          labelText: tr('Title'),
           suffixIcon: IconButton(
-            tooltip: 'Suggest title from document',
-            icon: const Icon(Icons.auto_awesome_outlined),
+            tooltip: tr('Suggest title from document'),
+            icon: Icon(Icons.auto_awesome_outlined),
             onPressed: suggestTitle,
           ),
         ),
-        validator: (v) => v!.trim().isEmpty ? 'Enter a title' : null,
+        validator: (v) => v!.trim().isEmpty ? tr('Enter a title') : null,
       ),
       DropdownButtonFormField<String>(
         key: ValueKey(kind),
         value: kind,
         isExpanded: true,
-        decoration: const InputDecoration(labelText: 'Document type'),
+        decoration: InputDecoration(labelText: tr('Document type')),
         items: [
           for (final k in templates.keys)
-            DropdownMenuItem(value: k, child: Text(k)),
+            DropdownMenuItem(value: k, child: Text(kindLabel(k))),
         ],
         onChanged: (v) => setState(() => kind = v!),
       ),
       DropdownButtonFormField<String>(
         value: catalog,
         isExpanded: true,
-        decoration: const InputDecoration(labelText: 'Catalog'),
+        decoration: InputDecoration(labelText: tr('Catalog')),
         items: [
           for (final c in ['', ...widget.catalogs])
-            DropdownMenuItem(value: c, child: Text(c.isEmpty ? 'Unfiled' : c)),
+            DropdownMenuItem(
+              value: c,
+              child: Text(c.isEmpty ? tr('Unfiled') : c),
+            ),
         ],
         onChanged: (v) => setState(() {
           catalog = v!;
@@ -445,8 +474,8 @@ class _ReviewState extends State<ReviewSheet> {
       if (recognized.isNotEmpty) Text(recognized),
       TextFormField(
         initialValue: tags,
-        decoration: const InputDecoration(
-          labelText: 'Keywords (comma separated)',
+        decoration: InputDecoration(
+          labelText: tr('Keywords (comma separated)'),
         ),
         onChanged: (v) => tags = v,
       ),
@@ -454,11 +483,11 @@ class _ReviewState extends State<ReviewSheet> {
         children: [
           TextButton(
             onPressed: () => add('template'),
-            child: const Text('New template'),
+            child: Text(tr('New template')),
           ),
           TextButton(
             onPressed: () => add('field'),
-            child: const Text('Add field'),
+            child: Text(tr('Add field')),
           ),
         ],
       ),
@@ -467,15 +496,15 @@ class _ReviewState extends State<ReviewSheet> {
           children: [
             Expanded(child: input(e.key, e.value)),
             IconButton(
-              tooltip: 'Remove field',
+              tooltip: tr('Remove field'),
               onPressed: () => archiveField(e.key),
-              icon: const Icon(Icons.remove_circle_outline),
+              icon: Icon(Icons.remove_circle_outline),
             ),
           ],
         ),
       if (fields.keys.any((f) => !templates[kind]!.containsKey(f)))
         ExpansionTile(
-          title: const Text('Other saved values'),
+          title: Text(tr('Other saved values')),
           children: [
             for (final f in fields.keys.where(
               (f) => !templates[kind]!.containsKey(f),
@@ -483,7 +512,10 @@ class _ReviewState extends State<ReviewSheet> {
               input(f, 'Text'),
           ],
         ),
-      Text('Related entities', style: Theme.of(context).textTheme.titleMedium),
+      Text(
+        tr('Related entities'),
+        style: Theme.of(context).textTheme.titleMedium,
+      ),
       Wrap(
         spacing: 6,
         children: [
@@ -501,7 +533,7 @@ class _ReviewState extends State<ReviewSheet> {
               }),
             ),
           ActionChip(
-            label: const Text('New entity'),
+            label: Text(tr('New entity')),
             onPressed: () => add('entity'),
           ),
         ],
@@ -510,7 +542,18 @@ class _ReviewState extends State<ReviewSheet> {
     final source = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(doc['name'], style: Theme.of(context).textTheme.titleMedium),
+        Row(
+          children: [
+            FileBadge(doc['name']),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                doc['name'],
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+            ),
+          ],
+        ),
         const SizedBox(height: 12),
         widget.preview,
       ],
@@ -525,7 +568,7 @@ class _ReviewState extends State<ReviewSheet> {
           children: [
             if (!wide)
               ExpansionTile(
-                title: const Text('Original document'),
+                title: Text(tr('Original document')),
                 children: [source],
               ),
             for (final c in controls)
@@ -537,7 +580,7 @@ class _ReviewState extends State<ReviewSheet> {
     return Scaffold(
       appBar: AppBar(
         title: Text(
-          doc['pending'] == true ? 'Review document' : 'Edit details',
+          doc['pending'] == true ? tr('Review document') : tr('Edit details'),
         ),
       ),
       body: SafeArea(
@@ -555,7 +598,12 @@ class _ReviewState extends State<ReviewSheet> {
                           child: source,
                         ),
                       ),
-                    Expanded(child: panel),
+                    Expanded(
+                      child: ColoredBox(
+                        color: context.palette.surface,
+                        child: panel,
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -563,19 +611,19 @@ class _ReviewState extends State<ReviewSheet> {
             if (error.isNotEmpty) Text(error),
             Padding(
               padding: const EdgeInsets.all(12),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.end,
+              child: Wrap(
+                alignment: WrapAlignment.end,
                 children: [
                   TextButton(
                     onPressed: saving ? null : () => Navigator.pop(context),
-                    child: const Text('Later'),
+                    child: Text(tr('Later')),
                   ),
                   FilledButton(
                     onPressed: saving ? null : save,
                     child: Text(
                       doc['pending'] == true
-                          ? 'Approve & file'
-                          : 'Save details',
+                          ? tr('Approve & file')
+                          : tr('Save details'),
                     ),
                   ),
                 ],

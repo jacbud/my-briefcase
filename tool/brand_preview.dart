@@ -1,3 +1,5 @@
+import 'package:my_briefcase/appearance.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 // Run with flutter test tool/brand_preview.dart on Windows to refresh mockups.
 import 'dart:io';
 import 'dart:ui' as ui;
@@ -32,14 +34,18 @@ void main() {
         await icons.load();
       });
       final key = GlobalKey();
-      final theme = briefcaseTheme();
+
       Future<void> capture(String name, Widget screen, Size size) async {
+        final theme = briefcaseTheme(dark: isPolish);
         t.view.physicalSize = size;
         await t.pumpWidget(
           RepaintBoundary(
             key: key,
             child: MaterialApp(
               debugShowCheckedModeBanner: false,
+              locale: Locale(appearance.language),
+              supportedLocales: const [Locale('pl'), Locale('en')],
+              localizationsDelegates: GlobalMaterialLocalizations.delegates,
               theme: theme.copyWith(
                 textTheme: theme.textTheme.apply(fontFamily: 'Segoe UI'),
                 primaryTextTheme: theme.primaryTextTheme.apply(
@@ -115,7 +121,13 @@ void main() {
       await capture('vault-home', library, desktop);
       await capture('vault-compact', library, const Size(390, 844));
       await capture('unlock-compact', lock, const Size(390, 844));
+      appearance.language = 'pl';
+      await capture('pl-unlock', lock, desktop);
+      await capture('pl-library', library, desktop);
+      await capture('pl-mobile', library, const Size(390, 844));
+      await capture('pl-login-mobile', lock, const Size(390, 844));
     } finally {
+      appearance.language = 'en';
       debugDisableShadows = previous;
     }
   });

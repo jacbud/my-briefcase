@@ -23,9 +23,7 @@ extension Filing on _DocumentLibraryState {
           constraints: const BoxConstraints(maxWidth: 280),
           padding: const EdgeInsets.all(14),
           child: Text(
-            data.length > 1
-                ? data.length.toString() + ' documents'
-                : displayTitle(d),
+            data.length > 1 ? documentCount(data.length) : displayTitle(d),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: const TextStyle(color: Colors.white),
@@ -96,15 +94,15 @@ extension Filing on _DocumentLibraryState {
         Wrap(
           children: [
             TextButton.icon(
-              icon: const Icon(Icons.compare_outlined),
-              label: const Text('Compare or link'),
+              icon: Icon(Icons.compare_outlined),
+              label: Text(tr('Compare or link')),
               onPressed: () => chooseRelated(d, matches),
             ),
             if (issuer.isNotEmpty)
               TextButton.icon(
-                icon: const Icon(Icons.business_outlined),
+                icon: Icon(Icons.business_outlined),
                 onPressed: () => browse(null, criteria: {'issuer': issuer}),
-                label: Text('More from ' + issuer),
+                label: Text(tr('More from ') + issuer),
               ),
           ],
         ),
@@ -119,9 +117,9 @@ extension Filing on _DocumentLibraryState {
               return const SizedBox.shrink();
             return ListTile(
               contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.difference_outlined),
-              title: Text('Possible match / ' + displayTitle(item.doc)),
-              subtitle: Text(item.reason!),
+              leading: Icon(Icons.difference_outlined),
+              title: Text(tr('Possible match / ') + displayTitle(item.doc)),
+              subtitle: Text(tr(item.reason!)),
               trailing: const Icon(Icons.chevron_right),
               onTap: () => compare(d, item.doc),
             );
@@ -132,29 +130,29 @@ extension Filing on _DocumentLibraryState {
         ))
           ListTile(
             contentPadding: EdgeInsets.zero,
-            leading: const Icon(Icons.link),
+            leading: Icon(Icons.link),
             title: Text(displayTitle(other)),
             subtitle: Text(relationLabel(d, linked[other['id']]!)),
             onTap: () => select(other),
             trailing: IconButton(
-              tooltip: 'Remove connection',
-              icon: const Icon(Icons.link_off),
+              tooltip: tr('Remove connection'),
+              icon: Icon(Icons.link_off),
               onPressed: () => relate(d, other, 'unlink'),
             ),
           ),
         for (final old in docs.where(
           (o) => o['trash'] && linked[o['id']]?['kind'] == 'version',
         ))
-          Text('Version in Trash / ' + displayTitle(old)),
+          Text(tr('Version in Trash / ') + displayTitle(old)),
       ],
     );
   }
 
   String relationLabel(Map doc, Map edge) => switch (edge['kind']) {
     'version' =>
-      edge['from'] == doc['id'] ? 'Earlier version' : 'Later version',
-    'separate' => 'Kept separately',
-    _ => 'Related document',
+      edge['from'] == doc['id'] ? tr('Earlier version') : tr('Later version'),
+    'separate' => tr('Kept separately'),
+    _ => tr('Related document'),
   };
 
   Future<void> chooseRelated(
@@ -167,26 +165,26 @@ extension Filing on _DocumentLibraryState {
       builder: (c) => StatefulBuilder(
         builder: (c, refresh) {
           return AlertDialog(
-            title: const Text('Compare or link'),
+            title: Text(tr('Compare or link')),
             content: SizedBox(
               width: 580,
               height: 420,
               child: Column(
                 children: [
                   TextField(
-                    decoration: const InputDecoration(
-                      hintText: 'Find another document',
+                    decoration: InputDecoration(
+                      hintText: tr('Find another document'),
                       prefixIcon: Icon(Icons.search),
                     ),
                     onChanged: (v) => refresh(() => search = normalized(v)),
                   ),
-                  const SizedBox(height: 12),
+                  SizedBox(height: 12),
                   Expanded(
                     child: FutureBuilder<List<Candidate>>(
                       future: matches,
                       builder: (_, snap) {
                         if (snap.hasError)
-                          return const Text('Comparison unavailable');
+                          return Text(tr('Comparison unavailable'));
                         if (!snap.hasData)
                           return const Center(
                             child: CircularProgressIndicator(),
@@ -199,7 +197,7 @@ extension Filing on _DocumentLibraryState {
                             )
                             .toList();
                         if (filtered.isEmpty)
-                          return const Text('No other matching documents');
+                          return Text(tr('No other matching documents'));
                         return ListView.builder(
                           itemCount: filtered.length,
                           itemBuilder: (_, i) {
@@ -212,7 +210,11 @@ extension Filing on _DocumentLibraryState {
                                     : Icons.difference_outlined,
                               ),
                               title: Text(displayTitle(item.doc)),
-                              subtitle: Text(item.reason ?? item.doc['name']),
+                              subtitle: Text(
+                                item.reason == null
+                                    ? item.doc['name']
+                                    : tr(item.reason!),
+                              ),
                               onTap: () => Navigator.pop(c, item.doc),
                             );
                           },
@@ -226,7 +228,7 @@ extension Filing on _DocumentLibraryState {
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(c),
-                child: const Text('Cancel'),
+                child: Text(tr('Cancel')),
               ),
             ],
           );
@@ -245,16 +247,13 @@ extension Filing on _DocumentLibraryState {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          displayTitle(d),
-          style: const TextStyle(fontWeight: FontWeight.bold),
-        ),
+        Text(displayTitle(d), style: TextStyle(fontWeight: FontWeight.bold)),
         if (displayTitle(d) != d['name']) Text(d['name']),
         Text(
-          (d['catalog'] == '' ? 'Unfiled' : d['catalog']) +
+          (d['catalog'] == '' ? tr('Unfiled') : d['catalog']) +
               ' / ' +
               d['size'].toString() +
-              ' bytes',
+              tr(' bytes'),
         ),
         if (d['details'] != null) Text(metadata(d, entities)),
         if (const {
@@ -279,13 +278,13 @@ extension Filing on _DocumentLibraryState {
                 'id': id,
                 'value': ext,
               }),
-              fallback: const Icon(Icons.description_outlined),
+              fallback: Icon(Icons.description_outlined),
             ),
           ),
-        const Divider(),
+        Divider(),
         SelectableText(
           text.isEmpty
-              ? 'No indexed text available'
+              ? tr('No indexed text available')
               : text.substring(0, text.length.clamp(0, 4000)) +
                     (text.length > 4000 ? '…' : ''),
         ),
@@ -297,7 +296,7 @@ extension Filing on _DocumentLibraryState {
     final action = await showDialog<String>(
       context: context,
       builder: (c) => AlertDialog(
-        title: const Text('Compare documents'),
+        title: Text(tr('Compare documents')),
         content: SizedBox(
           width: 820,
           height: 410,
@@ -330,12 +329,12 @@ extension Filing on _DocumentLibraryState {
             child: Wrap(
               spacing: 6,
               children: [
-                for (final option in const {
-                  'skip': 'Skip',
-                  'separate': 'Keep both',
-                  'related': 'Link documents',
-                  'version': 'Mark as newer version',
-                  'replace': 'Replace other…',
+                for (final option in {
+                  'skip': tr('Skip'),
+                  'separate': tr('Keep both'),
+                  'related': tr('Link documents'),
+                  'version': tr('Mark as newer version'),
+                  'replace': tr('Replace other…'),
                 }.entries)
                   TextButton(
                     onPressed: () => Navigator.pop(c, option.key),
@@ -355,38 +354,40 @@ extension Filing on _DocumentLibraryState {
           doc['name'] +
           ', ' +
           doc['size'].toString() +
-          ' bytes, ' +
-          (doc['catalog'] == '' ? 'Unfiled' : doc['catalog']) +
+          tr(' bytes, ') +
+          (doc['catalog'] == '' ? tr('Unfiled') : doc['catalog']) +
           ')';
       final accepted = await showDialog<bool>(
         context: context,
         builder: (c) => AlertDialog(
           title: Text(
             action == 'replace'
-                ? 'Replace other document?'
-                : 'Confirm version order',
+                ? tr('Replace other document?')
+                : tr('Confirm version order'),
           ),
           content: Text(
-            'Newer: ' +
+            tr('Newer: ') +
                 identify(a) +
                 '\nEarlier: ' +
                 identify(b) +
                 '\n\n' +
                 (action == 'replace'
-                    ? 'The earlier document and its details will move to Trash. Its reminders will stop. You can restore it later.'
-                    : 'Both documents will remain in the library.'),
+                    ? tr(
+                        'The earlier document and its details will move to Trash. Its reminders will stop. You can restore it later.',
+                      )
+                    : tr('Both documents will remain in the library.')),
           ),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(c),
-              child: const Text('Cancel'),
+              child: Text(tr('Cancel')),
             ),
             FilledButton(
               onPressed: () => Navigator.pop(c, true),
               child: Text(
                 action == 'replace'
-                    ? 'Move earlier to Trash'
-                    : 'Save version link',
+                    ? tr('Move earlier to Trash')
+                    : tr('Save version link'),
               ),
             ),
           ],

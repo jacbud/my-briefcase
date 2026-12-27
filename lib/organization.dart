@@ -23,21 +23,21 @@ extension Organization on _DocumentLibraryState {
       await showDialog<bool>(
         context: context,
         builder: (c) => AlertDialog(
-          title: const Text('Duplicate document'),
+          title: Text(tr('Duplicate document')),
           content: Text(
             path.split(RegExp(r'[\\/]')).last +
-                ' has identical contents to ' +
+                tr(' has identical contents to ') +
                 existing['name'] +
-                (existing['trash'] ? ' in Trash.' : '.'),
+                (existing['trash'] ? tr(' in Trash.') : '.'),
           ),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(c, false),
-              child: const Text('Skip'),
+              child: Text(tr('Skip')),
             ),
             FilledButton(
               onPressed: () => Navigator.pop(c, true),
-              child: const Text('Keep both'),
+              child: Text(tr('Keep both')),
             ),
           ],
         ),
@@ -51,12 +51,12 @@ extension Organization on _DocumentLibraryState {
     final ids = visible.map<String>((d) => d['id']).toSet();
     final chosen = checked.intersection(ids);
     final actions = trash
-        ? {'restore': 'Restore'}
+        ? {'restore': tr('Restore')}
         : {
-            'move': 'Move to catalog',
-            'star': 'Add to favorites',
-            'unstar': 'Remove from favorites',
-            'trash': 'Move to Trash',
+            'move': tr('Move to catalog'),
+            'star': tr('Add to favorites'),
+            'unstar': tr('Remove from favorites'),
+            'trash': tr('Move to Trash'),
           };
     return Row(
       children: [
@@ -65,12 +65,14 @@ extension Organization on _DocumentLibraryState {
             checked.clear();
             if (chosen.length != ids.length) checked.addAll(ids);
           }),
-          child: Text(chosen.length == ids.length ? 'Clear all' : 'Select all'),
+          child: Text(
+            chosen.length == ids.length ? tr('Clear all') : tr('Select all'),
+          ),
         ),
-        Text(chosen.length.toString() + ' selected'),
+        Text(chosen.length.toString() + tr(' selected')),
         const Spacer(),
         PopupMenuButton<String>(
-          tooltip: 'Batch actions',
+          tooltip: tr('Batch actions'),
           enabled: chosen.isNotEmpty,
           itemBuilder: (_) => [
             for (final e in actions.entries)
@@ -82,12 +84,12 @@ extension Organization on _DocumentLibraryState {
               dest = await showDialog<String>(
                 context: context,
                 builder: (c) => SimpleDialog(
-                  title: const Text('Move to catalog'),
+                  title: Text(tr('Move to catalog')),
                   children: [
                     for (final name in ['', ...catalogs])
                       SimpleDialogOption(
                         onPressed: () => Navigator.pop(c, name),
-                        child: Text(name == '' ? 'Unfiled' : name),
+                        child: Text(name == '' ? tr('Unfiled') : name),
                       ),
                   ],
                 ),
@@ -122,7 +124,7 @@ extension Organization on _DocumentLibraryState {
             (a, b) => a['reminder']['date'].compareTo(b['reminder']['date']),
           );
     return [
-      if (upcoming.isNotEmpty) sectionTitle('Deadlines'),
+      if (upcoming.isNotEmpty) sectionTitle(tr('Deadlines')),
       for (final d in upcoming)
         ListTile(
           contentPadding: EdgeInsets.zero,
@@ -130,7 +132,7 @@ extension Organization on _DocumentLibraryState {
             Icons.event_outlined,
             color: today.compareTo(d['reminder']['date']) > 0
                 ? Colors.deepOrange
-                : const Color(0xff12634f),
+                : context.palette.primary,
           ),
           title: Text(
             displayTitle(d),
@@ -139,14 +141,14 @@ extension Organization on _DocumentLibraryState {
           ),
           subtitle: Text(
             (today.compareTo(d['reminder']['date']) > 0
-                    ? 'Overdue / '
+                    ? tr('Overdue / ')
                     : today == d['reminder']['date']
-                    ? 'Today / '
-                    : 'Due / ') +
+                    ? tr('Today / ')
+                    : tr('Due / ')) +
                 d['reminder']['date'],
           ),
           trailing: IconButton(
-            tooltip: 'Manage reminder',
+            tooltip: tr('Manage reminder'),
             onPressed: () => editReminder(d),
             icon: const Icon(Icons.notifications_none),
           ),
@@ -187,7 +189,7 @@ extension Organization on _DocumentLibraryState {
           }
 
           return AlertDialog(
-            title: const Text('Document reminder'),
+            title: Text(tr('Document reminder')),
             scrollable: true,
             content: Column(
               mainAxisSize: MainAxisSize.min,
@@ -195,25 +197,25 @@ extension Organization on _DocumentLibraryState {
               children: [
                 if (r != null)
                   Text(
-                    'Status / ' +
-                        r['state'] +
+                    tr('Status / ') +
+                        tr(r['state']) +
                         ((r['snooze'] ?? '') == ''
                             ? ''
-                            : ' until ' + r['snooze']),
+                            : tr(' until ') + r['snooze']),
                   ),
                 TextFormField(
                   initialValue: date,
                   onChanged: (s) => refresh(() => date = s),
                   decoration: InputDecoration(
-                    labelText: 'Deadline',
-                    hintText: 'YYYY-MM-DD',
+                    labelText: tr('Deadline'),
+                    hintText: tr('YYYY-MM-DD'),
                     errorText: date.isNotEmpty && isoDate(date.trim()) == null
-                        ? 'Use YYYY-MM-DD'
+                        ? tr('Use YYYY-MM-DD')
                         : null,
                   ),
                 ),
-                const SizedBox(height: 16),
-                const Text('Remind me before the deadline'),
+                SizedBox(height: 16),
+                Text(tr('Remind me before the deadline')),
                 Wrap(
                   spacing: 6,
                   children: [
@@ -221,10 +223,10 @@ extension Organization on _DocumentLibraryState {
                       FilterChip(
                         label: Text(
                           n == 0
-                              ? 'On date'
+                              ? tr('On date')
                               : n == 1
-                              ? '1 day'
-                              : n.toString() + ' days',
+                              ? tr('1 day')
+                              : n.toString() + tr(' days'),
                         ),
                         selected: offsets.contains(n),
                         onSelected: (on) => refresh(() {
@@ -253,7 +255,7 @@ extension Organization on _DocumentLibraryState {
                               ),
                             }),
                           ),
-                          child: const Text('Snooze until tomorrow'),
+                          child: Text(tr('Snooze until tomorrow')),
                         ),
                         for (final state in ['done', 'dismissed'])
                           TextButton(
@@ -262,13 +264,13 @@ extension Organization on _DocumentLibraryState {
                               jsonEncode({...r, 'state': state, 'snooze': ''}),
                             ),
                             child: Text(
-                              state == 'done' ? 'Complete' : 'Dismiss',
+                              state == 'done' ? tr('Complete') : tr('Dismiss'),
                             ),
                           ),
                       ],
                       TextButton(
                         onPressed: () => Navigator.pop(c, ''),
-                        child: const Text('Remove'),
+                        child: Text(tr('Remove')),
                       ),
                     ],
                   ),
@@ -277,14 +279,16 @@ extension Organization on _DocumentLibraryState {
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(c),
-                child: const Text('Cancel'),
+                child: Text(tr('Cancel')),
               ),
               FilledButton(
                 onPressed: isoDate(date.trim()) == null || offsets.isEmpty
                     ? null
                     : () => save('active'),
                 child: Text(
-                  r != null && r['state'] != 'active' ? 'Reactivate' : 'Save',
+                  r != null && r['state'] != 'active'
+                      ? tr('Reactivate')
+                      : tr('Save'),
                 ),
               ),
             ],
@@ -329,7 +333,7 @@ extension Organization on _DocumentLibraryState {
               );
           return AlertDialog(
             scrollable: true,
-            title: const Text('Vault settings'),
+            title: Text(tr('Vault settings')),
             titlePadding: const EdgeInsets.fromLTRB(24, 24, 24, 0),
             contentPadding: const EdgeInsets.fromLTRB(24, 16, 24, 20),
             actionsPadding: const EdgeInsets.fromLTRB(24, 0, 24, 20),
@@ -338,53 +342,59 @@ extension Organization on _DocumentLibraryState {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Align(
+                  Align(
                     alignment: Alignment.centerLeft,
                     child: Text(
-                      'Session',
+                      tr('Session'),
                       style: TextStyle(fontWeight: FontWeight.w600),
                     ),
                   ),
-                  const SizedBox(height: 16),
-                  choice('idle_minutes', 'Auto-lock after inactivity', {
-                    0: 'Never',
-                    1: '1 minute',
-                    5: '5 minutes',
-                    15: '15 minutes',
-                    30: '30 minutes',
-                    60: '1 hour',
-                    240: '4 hours',
+                  SizedBox(height: 16),
+                  choice('idle_minutes', tr('Auto-lock after inactivity'), {
+                    0: tr('Never'),
+                    1: tr('1 minute'),
+                    5: tr('5 minutes'),
+                    15: tr('15 minutes'),
+                    30: tr('30 minutes'),
+                    60: tr('1 hour'),
+                    240: tr('4 hours'),
                   }),
                   SwitchListTile.adaptive(
                     contentPadding: EdgeInsets.zero,
-                    title: const Text('Lock when minimized'),
+                    title: Text(tr('Lock when minimized')),
                     value: draft['lock_hidden'] == true,
                     onChanged: (value) =>
                         refresh(() => draft['lock_hidden'] = value),
                   ),
                   Text(
                     draft['idle_minutes'] == 0 && draft['lock_hidden'] == false
-                        ? 'Anyone using this computer can access your open vault until you lock it or close the app.'
-                        : 'Closing the app always locks the vault. Inactivity includes time minimized.',
+                        ? tr(
+                            'Anyone using this computer can access your open vault until you lock it or close the app.',
+                          )
+                        : tr(
+                            'Closing the app always locks the vault. Inactivity includes time minimized.',
+                          ),
                   ),
-                  const Divider(height: 32),
-                  const Align(
+                  Divider(height: 32),
+                  Align(
                     alignment: Alignment.centerLeft,
                     child: Text(
-                      'Backups and reminders',
+                      tr('Backups and reminders'),
                       style: TextStyle(fontWeight: FontWeight.w600),
                     ),
                   ),
-                  const SizedBox(height: 8),
-                  const Text(
-                    'Checks run while unlocked and catch up on next unlock.',
+                  SizedBox(height: 8),
+                  Text(
+                    tr(
+                      'Checks run while unlocked and catch up on next unlock.',
+                    ),
                   ),
-                  const SizedBox(height: 20),
-                  choice('days', 'Encrypted backup', {
-                    0: 'Off',
-                    1: 'Daily',
-                    7: 'Weekly',
-                    30: 'Every 30 days',
+                  SizedBox(height: 20),
+                  choice('days', tr('Encrypted backup'), {
+                    0: tr('Off'),
+                    1: tr('Daily'),
+                    7: tr('Weekly'),
+                    30: tr('Every 30 days'),
                   }),
                   if (draft['days'] != 0) ...[
                     const SizedBox(height: 8),
@@ -397,28 +407,30 @@ extension Organization on _DocumentLibraryState {
                       },
                       label: Text(
                         draft['folder'] == ''
-                            ? 'Choose backup folder'
+                            ? tr('Choose backup folder')
                             : draft['folder'],
                       ),
                     ),
-                    const SizedBox(height: 12),
-                    choice('keep', 'Keep automatic backups', {
-                      2: 'Latest 2',
-                      5: 'Latest 5',
-                      10: 'Latest 10',
-                      30: 'Latest 30',
+                    SizedBox(height: 12),
+                    choice('keep', tr('Keep automatic backups'), {
+                      2: tr('Latest 2'),
+                      5: tr('Latest 5'),
+                      10: tr('Latest 10'),
+                      30: tr('Latest 30'),
                     }),
                   ],
-                  const SizedBox(height: 20),
-                  choice('privacy', 'Windows notifications', {
-                    'private': 'Generic message',
-                    'detailed': 'Include document title',
-                    'off': 'Off',
+                  SizedBox(height: 20),
+                  choice('privacy', tr('Windows notifications'), {
+                    'private': tr('Generic message'),
+                    'detailed': tr('Include document title'),
+                    'off': tr('Off'),
                   }),
                   if (draft['privacy'] == 'detailed') ...[
-                    const SizedBox(height: 12),
-                    const Text(
-                      'Titles may remain in Windows notification history after locking.',
+                    SizedBox(height: 12),
+                    Text(
+                      tr(
+                        'Titles may remain in Windows notification history after locking.',
+                      ),
                     ),
                   ],
                 ],
@@ -427,13 +439,13 @@ extension Organization on _DocumentLibraryState {
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(c),
-                child: const Text('Cancel'),
+                child: Text(tr('Cancel')),
               ),
               FilledButton(
                 onPressed: draft['days'] != 0 && draft['folder'] == ''
                     ? null
                     : () => Navigator.pop(c, jsonEncode(draft)),
-                child: const Text('Save'),
+                child: Text(tr('Save')),
               ),
             ],
           );
@@ -465,14 +477,14 @@ extension Organization on _DocumentLibraryState {
             ? displayTitle(due.keys.first) +
                   ' / ' +
                   due.keys.first['reminder']['date']
-            : 'Check your document reminders.';
+            : tr('Check your document reminders.');
         try {
           await const MethodChannel(
             'mybriefcase/alerts',
           ).invokeMethod<void>('notify', message);
         } catch (_) {
           if (mounted)
-            notice = 'Windows alerts unavailable. Check Deadlines on Home.';
+            notice = tr('Windows alerts unavailable. Check Deadlines on Home.');
         }
         for (final e in due.entries) {
           if (!mounted) return;
@@ -495,17 +507,18 @@ extension Organization on _DocumentLibraryState {
       if ((options['days'] ?? 0) > 0) {
         final saved = await send('runDue');
         if (mounted && saved == true)
-          change(() => notice = 'Automatic backup verified.');
+          change(() => notice = tr('Automatic backup verified.'));
       }
     } catch (_) {
       if (mounted)
         change(() {
           if (notifying) {
             busy = false;
-            notice = 'Reminder check failed.';
+            notice = tr('Reminder check failed.');
           } else {
-            warning =
-                'Automatic check failed. Check the backup drive and vault. Retrying in one minute.';
+            warning = tr(
+              'Automatic check failed. Check the backup drive and vault. Retrying in one minute.',
+            );
           }
         });
     } finally {

@@ -1,3 +1,4 @@
+import 'appearance.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -89,7 +90,7 @@ class _FileDropState extends State<FileDropRegion> {
                   borderRadius: BorderRadius.circular(20),
                   side: const BorderSide(color: Color(0xff108164), width: 2),
                 ),
-                child: const Padding(
+                child: Padding(
                   padding: EdgeInsets.all(32),
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
@@ -101,7 +102,7 @@ class _FileDropState extends State<FileDropRegion> {
                       ),
                       SizedBox(height: 12),
                       Text(
-                        'Drop files to import',
+                        tr('Drop files to import'),
                         style: TextStyle(
                           fontSize: 22,
                           fontWeight: FontWeight.w600,
@@ -109,7 +110,7 @@ class _FileDropState extends State<FileDropRegion> {
                       ),
                       SizedBox(height: 8),
                       Text(
-                        'Encrypted copies · 64 MiB per file',
+                        tr('Encrypted copies · 64 MiB per file'),
                         textAlign: TextAlign.center,
                       ),
                     ],

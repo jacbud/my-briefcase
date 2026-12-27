@@ -1,3 +1,4 @@
+import 'appearance.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'office.dart';
@@ -36,7 +37,7 @@ class _OfficeState extends State<OfficeView> {
       cacheWidth: 1200,
       fit: BoxFit.contain,
       height: 260 * scale,
-      errorBuilder: (_, __, ___) => const Text('Image unavailable'),
+      errorBuilder: (_, __, ___) => Text(tr('Image unavailable')),
     ),
   );
   Widget paragraph(Paragraph p) => Text.rich(
@@ -65,7 +66,7 @@ class _OfficeState extends State<OfficeView> {
   );
   Widget word() {
     if (doc.blocks.isEmpty)
-      return const Center(child: Text('No readable paragraphs'));
+      return Center(child: Text(tr('No readable paragraphs')));
     return Align(
       alignment: Alignment.topCenter,
       child: ConstrainedBox(
@@ -120,7 +121,7 @@ class _OfficeState extends State<OfficeView> {
   }
 
   Widget sheet(Sheet data) {
-    if (data.rows.isEmpty) return const Center(child: Text('Empty sheet'));
+    if (data.rows.isEmpty) return Center(child: Text(tr('Empty sheet')));
     final keys = data.rows.keys.toList();
     final w = 156 * scale, h = 38 * scale, gutter = 78 * scale;
     Widget cell(String value, double width, {bool heading = false}) =>
@@ -180,7 +181,7 @@ class _OfficeState extends State<OfficeView> {
                                         actions: [
                                           TextButton(
                                             onPressed: () => Navigator.pop(c),
-                                            child: const Text('Close'),
+                                            child: Text(tr('Close')),
                                           ),
                                         ],
                                       ),
@@ -240,24 +241,24 @@ class _OfficeState extends State<OfficeView> {
             child: doc.sheets.isEmpty ? word() : sheet(doc.sheets[selected]),
           ),
           if (doc.truncated)
-            const Text('Search covers the first 512 KiB of text.'),
+            Text(tr('Search covers the first 512 KiB of text.')),
           if (widget.full)
             Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 IconButton(
-                  tooltip: 'Zoom out',
+                  tooltip: tr('Zoom out'),
                   onPressed: scale <= 0.5
                       ? null
                       : () => setState(() => scale -= 0.25),
-                  icon: const Icon(Icons.remove),
+                  icon: Icon(Icons.remove),
                 ),
                 TextButton(
                   onPressed: () => setState(() => scale = 1),
                   child: Text((scale * 100).round().toString() + '%'),
                 ),
                 IconButton(
-                  tooltip: 'Zoom in',
+                  tooltip: tr('Zoom in'),
                   onPressed: scale >= 3
                       ? null
                       : () => setState(() => scale += 0.25),
@@ -281,14 +282,14 @@ class _OfficeState extends State<OfficeView> {
             backgroundColor: const Color(0xff102338),
             foregroundColor: Colors.white,
             leading: IconButton(
-              tooltip: 'Close preview',
-              icon: const Icon(Icons.close),
+              tooltip: tr('Close preview'),
+              icon: Icon(Icons.close),
               onPressed: () => Navigator.pop(context),
             ),
             title: Text(widget.title),
             actions: [
               IconButton(
-                tooltip: 'Lock vault',
+                tooltip: tr('Lock vault'),
                 onPressed: widget.lock,
                 icon: const Icon(Icons.lock_outline),
               ),

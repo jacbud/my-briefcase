@@ -1,3 +1,4 @@
+import 'appearance.dart';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -72,14 +73,14 @@ class _FullPreviewState extends State<FullPreview> {
           backgroundColor: const Color(0xff102338),
           foregroundColor: Colors.white,
           leading: IconButton(
-            tooltip: 'Close preview',
-            icon: const Icon(Icons.close),
+            tooltip: tr('Close preview'),
+            icon: Icon(Icons.close),
             onPressed: widget.close,
           ),
           title: Text(widget.title, overflow: TextOverflow.ellipsis),
           actions: [
             IconButton(
-              tooltip: 'Lock vault',
+              tooltip: tr('Lock vault'),
               icon: const Icon(Icons.lock_outline),
               onPressed: widget.lock,
             ),
@@ -109,21 +110,21 @@ class _FullPreviewState extends State<FullPreview> {
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               IconButton(
-                                tooltip: 'Previous page',
+                                tooltip: tr('Previous page'),
                                 onPressed: widget.busy || widget.page == 0
                                     ? null
                                     : () => widget.changePage(widget.page - 1),
-                                icon: const Icon(Icons.chevron_left),
+                                icon: Icon(Icons.chevron_left),
                               ),
                               Text('${widget.page + 1} / ${widget.pages}'),
                               IconButton(
-                                tooltip: 'Next page',
+                                tooltip: tr('Next page'),
                                 onPressed:
                                     widget.busy ||
                                         widget.page + 1 >= widget.pages
                                     ? null
                                     : () => widget.changePage(widget.page + 1),
-                                icon: const Icon(Icons.chevron_right),
+                                icon: Icon(Icons.chevron_right),
                               ),
                             ],
                           ),
@@ -131,18 +132,18 @@ class _FullPreviewState extends State<FullPreview> {
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             IconButton(
-                              tooltip: 'Zoom out',
+                              tooltip: tr('Zoom out'),
                               onPressed: () => resize(zoom / 1.25, size),
-                              icon: const Icon(Icons.remove),
+                              icon: Icon(Icons.remove),
                             ),
                             Text('${(100 * zoom).round()}%'),
                             IconButton(
-                              tooltip: 'Zoom in',
+                              tooltip: tr('Zoom in'),
                               onPressed: () => resize(zoom * 1.25, size),
-                              icon: const Icon(Icons.add),
+                              icon: Icon(Icons.add),
                             ),
                             IconButton(
-                              tooltip: 'Reset zoom',
+                              tooltip: tr('Reset zoom'),
                               onPressed: () => resize(1, size),
                               icon: const Icon(Icons.fit_screen_outlined),
                             ),
@@ -168,6 +169,7 @@ class _FullPreviewState extends State<FullPreview> {
                             child: SelectableText(
                               content,
                               style: TextStyle(
+                                color: Colors.black87,
                                 fontSize: 16 * zoom,
                                 height: 1.5,
                               ),
@@ -185,9 +187,9 @@ class _FullPreviewState extends State<FullPreview> {
                               widget.data,
                               fit: BoxFit.contain,
                               filterQuality: FilterQuality.medium,
-                              errorBuilder: (_, e, s) => const Center(
+                              errorBuilder: (_, e, s) => Center(
                                 child: Text(
-                                  'Cannot display this image.',
+                                  tr('Cannot display this image.'),
                                   style: TextStyle(color: Colors.white),
                                 ),
                               ),

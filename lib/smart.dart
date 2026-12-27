@@ -1,3 +1,4 @@
+import 'appearance.dart';
 import 'dart:isolate';
 import 'search.dart';
 import 'suggestions.dart';
@@ -78,13 +79,15 @@ FilingHint learnFiling(
     final score = (same ? 8 : 0) + (type ? 2 : 0) + terms.length.clamp(0, 3);
     votes[folder] = (votes[folder] ?? 0) + score;
     reasons.putIfAbsent(folder, () => {}).addAll({
-      if (same) 'same issuer',
-      if (type) 'same type',
-      if (terms.isNotEmpty) 'shared keywords',
+      if (same) tr('same issuer'),
+      if (type) tr('same type'),
+      if (terms.isNotEmpty) tr('shared keywords'),
     });
   }
   var folder = hint.catalog,
-      reason = folder.isEmpty ? '' : 'Catalog name matches ' + hint.kind;
+      reason = folder.isEmpty
+          ? ''
+          : tr('Catalog name matches ') + kindLabel(hint.kind);
   final ranked = votes.keys.toList()
     ..sort((a, b) => votes[b]!.compareTo(votes[a]!));
   if (ranked.isNotEmpty) {
@@ -93,10 +96,10 @@ FilingHint learnFiling(
         next = ranked.length > 1 ? votes[ranked[1]]! : 0;
     if (score >= 4 && score > next * 1.5) {
       folder = top;
-      final strong = reasons[top]!.contains('same issuer') && score >= 10;
+      final strong = reasons[top]!.contains(tr('same issuer')) && score >= 10;
       reason =
-          (strong ? 'High' : 'Moderate') +
-          ' confidence from approved documents / ' +
+          (strong ? tr('High') : tr('Moderate')) +
+          tr(' confidence from approved documents / ') +
           reasons[top]!.join(', ');
     } else if (next > 0 && score <= next * 1.5) {
       folder = '';

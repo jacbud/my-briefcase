@@ -1,3 +1,4 @@
+import 'appearance.dart';
 import 'dart:convert';
 import 'brand.dart';
 import 'document_library.dart';
@@ -38,6 +39,7 @@ class _VaultScreenState extends State<VaultScreen> with WidgetsBindingObserver {
     });
     try {
       final chosen = await widget.documents!({
+        'polish': isPolish,
         'action': parent ? 'pickParent' : 'pickBackup',
       });
       if (!mounted || chosen == null) return;
@@ -52,7 +54,7 @@ class _VaultScreenState extends State<VaultScreen> with WidgetsBindingObserver {
         op = 4;
       }
     } catch (_) {
-      error = 'Unable to open the file picker.';
+      error = tr('Unable to open the file picker.');
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -108,11 +110,11 @@ class _VaultScreenState extends State<VaultScreen> with WidgetsBindingObserver {
 
   Future<void> copyRecoveryKey() async {
     if (busy || code.isEmpty) return;
-    var message = 'Recovery key copied';
+    var message = tr('Recovery key copied');
     try {
       await Clipboard.setData(ClipboardData(text: code));
     } on PlatformException {
-      message = 'Copy failed. Select the key and copy it manually.';
+      message = tr('Copy failed. Select the key and copy it manually.');
     }
     if (!mounted || code.isEmpty) return;
     setState(() => copyStatus = message);
@@ -166,12 +168,12 @@ class _VaultScreenState extends State<VaultScreen> with WidgetsBindingObserver {
     if (creating &&
         (password.text.runes.length < 12 || password.text != confirm.text)) {
       setState(
-        () => error = 'Enter matching passwords of at least 12 characters.',
+        () => error = tr('Enter matching passwords of at least 12 characters.'),
       );
       return;
     }
     if (action != 0 && (path.text.trim().isEmpty || password.text.isEmpty)) {
-      setState(() => error = 'Enter a vault folder and password.');
+      setState(() => error = tr('Enter a vault folder and password.'));
       return;
     }
     setState(() {
@@ -211,19 +213,24 @@ class _VaultScreenState extends State<VaultScreen> with WidgetsBindingObserver {
       } else {
         error = action == 4
             ? switch (result) {
-                'invalid' => 'Incorrect credentials or damaged backup.',
-                'busy' => 'Choose a new folder that does not already exist.',
-                'missing' =>
+                'invalid' => tr('Incorrect credentials or damaged backup.'),
+                'busy' => tr(
+                  'Choose a new folder that does not already exist.',
+                ),
+                'missing' => tr(
                   'Check the backup file and destination parent folder.',
-                _ =>
+                ),
+                _ => tr(
                   'Restore failed. Check the backup, destination and available space.',
+                ),
               }
             : switch (result) {
-                'invalid' => 'Check your credentials or vault integrity.',
-                'busy' => 'Folder already exists or vault is in use.',
-                'missing' => 'Vault folder or header not found.',
-                _ =>
+                'invalid' => tr('Check your credentials or vault integrity.'),
+                'busy' => tr('Folder already exists or vault is in use.'),
+                'missing' => tr('Vault folder or header not found.'),
+                _ => tr(
                   'Could not access the vault. Check the folder, permissions and native library.',
+                ),
               };
       }
     });
@@ -274,37 +281,39 @@ class _VaultScreenState extends State<VaultScreen> with WidgetsBindingObserver {
                       MediaQuery.sizeOf(context).width >= 900) ...[
                     Text(
                       switch (op) {
-                        1 => 'Create a vault',
-                        3 => 'Recover your vault',
-                        _ => 'Welcome back',
+                        1 => tr('Create a vault'),
+                        3 => tr('Recover your vault'),
+                        _ => tr('Welcome back'),
                       },
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontWeight: FontWeight.w700,
                         fontSize: 27,
                         letterSpacing: -.7,
-                        color: ink,
+                        color: context.palette.onSurface,
                       ),
                     ),
-                    const SizedBox(height: 22),
+                    SizedBox(height: 22),
                   ],
                   if (!open) ...[
                     if (op == 4) ...[
                       Text(
-                        'Restore encrypted backup',
+                        tr('Restore encrypted backup'),
                         style: Theme.of(context).textTheme.titleLarge,
                       ),
                       Text(archive),
-                      const Text(
-                        'A new vault will be created. Use the password from the time of backup or reset it with your recovery key.',
+                      Text(
+                        tr(
+                          'A new vault will be created. Use the password from the time of backup or reset it with your recovery key.',
+                        ),
                       ),
                       TextButton.icon(
                         onPressed: busy
                             ? null
                             : () => chooseBackup(parent: true),
-                        icon: const Icon(Icons.folder_open),
-                        label: const Text('Choose parent folder'),
+                        icon: Icon(Icons.folder_open),
+                        label: Text(tr('Choose parent folder')),
                       ),
-                      field('New vault folder', path, secret: false),
+                      field(tr('New vault folder'), path, secret: false),
                       CheckboxListTile(
                         value: useKey,
                         onChanged: busy
@@ -313,19 +322,19 @@ class _VaultScreenState extends State<VaultScreen> with WidgetsBindingObserver {
                                 clear();
                                 useKey = v!;
                               }),
-                        title: const Text('Use recovery key'),
+                        title: Text(tr('Use recovery key')),
                       ),
-                      if (useKey) field('Recovery key', keyInput),
+                      if (useKey) field(tr('Recovery key'), keyInput),
                       field(
                         useKey
-                            ? 'New password (12+ characters)'
-                            : 'Backup password',
+                            ? tr('New password (12+ characters)')
+                            : tr('Backup password'),
                         password,
                       ),
-                      if (useKey) field('Confirm password', confirm),
+                      if (useKey) field(tr('Confirm password'), confirm),
                       FilledButton(
                         onPressed: busy ? null : () => submit(4),
-                        child: const Text('Restore and unlock'),
+                        child: Text(tr('Restore and unlock')),
                       ),
                       TextButton(
                         onPressed: busy
@@ -336,20 +345,24 @@ class _VaultScreenState extends State<VaultScreen> with WidgetsBindingObserver {
                                 op = 2;
                                 error = '';
                               }),
-                        child: const Text('Cancel'),
+                        child: Text(tr('Cancel')),
                       ),
                     ] else ...[
                       SegmentedButton<int>(
                         showSelectedIcon: false,
                         style: SegmentedButton.styleFrom(
-                          side: const BorderSide(color: edge),
-                          selectedBackgroundColor: ink,
+                          side: BorderSide(
+                            color: context.palette.outlineVariant,
+                          ),
+                          selectedBackgroundColor: context.night
+                              ? context.palette.secondaryContainer
+                              : ink,
                           selectedForegroundColor: Colors.white,
                         ),
-                        segments: const [
-                          ButtonSegment(value: 2, label: Text('Unlock')),
-                          ButtonSegment(value: 1, label: Text('Create')),
-                          ButtonSegment(value: 3, label: Text('Recover')),
+                        segments: [
+                          ButtonSegment(value: 2, label: Text(tr('Unlock'))),
+                          ButtonSegment(value: 1, label: Text(tr('Create'))),
+                          ButtonSegment(value: 3, label: Text(tr('Recover'))),
                         ],
                         selected: {op},
                         onSelectionChanged: busy
@@ -360,21 +373,21 @@ class _VaultScreenState extends State<VaultScreen> with WidgetsBindingObserver {
                                 error = '';
                               }),
                       ),
-                      const SizedBox(height: 24),
+                      SizedBox(height: 24),
                       field(
-                        op == 1 ? 'New vault folder' : 'Vault folder',
+                        op == 1 ? tr('New vault folder') : tr('Vault folder'),
                         path,
                         secret: false,
                       ),
-                      if (op == 3) field('Recovery key', keyInput),
+                      if (op == 3) field(tr('Recovery key'), keyInput),
                       field(
                         op == 2
-                            ? 'Master password'
-                            : 'New password (12+ characters)',
+                            ? tr('Master password')
+                            : tr('New password (12+ characters)'),
                         password,
                       ),
-                      if (op != 2) field('Confirm password', confirm),
-                      const SizedBox(height: 4),
+                      if (op != 2) field(tr('Confirm password'), confirm),
+                      SizedBox(height: 4),
                       SizedBox(
                         height: 48,
                         child: FilledButton(
@@ -382,9 +395,9 @@ class _VaultScreenState extends State<VaultScreen> with WidgetsBindingObserver {
                           child: Text(
                             [
                               '',
-                              'Create vault',
-                              'Unlock vault',
-                              'Reset password',
+                              tr('Create vault'),
+                              tr('Unlock vault'),
+                              tr('Reset password'),
                             ][op],
                           ),
                         ),
@@ -402,19 +415,21 @@ class _VaultScreenState extends State<VaultScreen> with WidgetsBindingObserver {
                                   ),
                                 );
                               },
-                        child: const Text('Explore sample library'),
+                        child: Text(tr('Explore sample library')),
                       ),
                       if (widget.documents != null)
                         TextButton.icon(
                           onPressed: busy ? null : () => chooseBackup(),
-                          icon: const Icon(Icons.restore),
-                          label: const Text('Restore backup'),
+                          icon: Icon(Icons.restore),
+                          label: Text(tr('Restore backup')),
                         ),
                     ],
-                    const Text(
-                      'Preview build · Use test files only. Keep your originals and recovery key separate.',
+                    Text(
+                      tr(
+                        'Preview build · Use test files only. Keep your originals and recovery key separate.',
+                      ),
                       style: TextStyle(
-                        color: muted,
+                        color: context.palette.onSurfaceVariant,
                         fontSize: 12,
                         height: 1.45,
                       ),
@@ -422,11 +437,13 @@ class _VaultScreenState extends State<VaultScreen> with WidgetsBindingObserver {
                     ),
                   ] else if (code.isNotEmpty) ...[
                     Text(
-                      'Save your recovery key',
+                      tr('Save your recovery key'),
                       style: Theme.of(context).textTheme.titleLarge,
                     ),
-                    const Text(
-                      'Keep this key separate from the vault. Anyone with it can reset your password. This screen closes after five minutes or when minimized.',
+                    Text(
+                      tr(
+                        'Keep this key separate from the vault. Anyone with it can reset your password. This screen closes after five minutes or when minimized.',
+                      ),
                     ),
                     const SizedBox(height: 16),
                     SelectableText(
@@ -436,43 +453,45 @@ class _VaultScreenState extends State<VaultScreen> with WidgetsBindingObserver {
                         fontSize: 18,
                       ),
                     ),
-                    const SizedBox(height: 12),
+                    SizedBox(height: 12),
                     OutlinedButton.icon(
                       onPressed: busy ? null : copyRecoveryKey,
-                      icon: const Icon(Icons.copy_outlined),
-                      label: const Text('Copy recovery key'),
+                      icon: Icon(Icons.copy_outlined),
+                      label: Text(tr('Copy recovery key')),
                     ),
                     if (copyStatus.isNotEmpty)
                       Semantics(
                         liveRegion: true,
                         child: Text(copyStatus, textAlign: TextAlign.center),
                       ),
-                    const Text(
-                      'Clipboard history may keep a copy of your key.',
+                    Text(
+                      tr('Clipboard history may keep a copy of your key.'),
                       textAlign: TextAlign.center,
                     ),
                     CheckboxListTile(
                       value: saved,
                       onChanged: (v) => setState(() => saved = v!),
-                      title: const Text('I saved the key separately'),
+                      title: Text(tr('I saved the key separately')),
                     ),
                     FilledButton(
                       onPressed: saved ? () => setState(() => code = '') : null,
-                      child: const Text('Continue'),
+                      child: Text(tr('Continue')),
                     ),
                   ] else ...[
-                    const Text('Vault unlocked', textAlign: TextAlign.center),
+                    Text(tr('Vault unlocked'), textAlign: TextAlign.center),
                     Text(path.text, textAlign: TextAlign.center),
-                    const Padding(
+                    Padding(
                       padding: EdgeInsets.symmetric(vertical: 16),
                       child: Text(
-                        'The vault locks after five minutes of inactivity or when minimized.',
+                        tr(
+                          'The vault locks after five minutes of inactivity or when minimized.',
+                        ),
                       ),
                     ),
                     FilledButton.icon(
                       onPressed: busy ? null : () => submit(0),
-                      icon: const Icon(Icons.lock_outline),
-                      label: const Text('Lock vault'),
+                      icon: Icon(Icons.lock_outline),
+                      label: Text(tr('Lock vault')),
                     ),
                   ],
                   if (busy) const LinearProgressIndicator(),

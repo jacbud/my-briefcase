@@ -1,3 +1,4 @@
+import 'appearance.dart';
 import 'file_drop_region.dart';
 import 'brand.dart';
 import 'dart:typed_data' show Endian;
@@ -165,8 +166,9 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
       if (mounted && session == previewSession)
         setState(() {
           opening = false;
-          notice =
-              'Preview unavailable. The document may be damaged or protected.';
+          notice = tr(
+            'Preview unavailable. The document may be damaged or protected.',
+          );
         });
     }
   }
@@ -247,6 +249,7 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
 
   Future<dynamic> send(String action, {String? value, int index = 0}) =>
       widget.request({
+        'polish': isPolish,
         'action': action,
         'id': selected?['id'] ?? '',
         'token': token,
@@ -268,9 +271,11 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
       if (action == 'backup') {
         final destination = await send('saveBackup');
         if (!mounted || destination == null) return;
-        setState(() => notice = 'Writing and verifying encrypted backup…');
+        setState(() => notice = tr('Writing and verifying encrypted backup…'));
         await send('backup', value: destination);
-        notice = 'Backup verified and saved to $destination';
+        notice = isPolish
+            ? 'Kopia sprawdzona i zapisana w $destination'
+            : 'Backup verified and saved to $destination';
       } else if (action == 'import') {
         final files = dropped ?? (await send('pick') as List);
         int failed = 0, skipped = 0;
@@ -295,17 +300,21 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
         }
         if (!mounted || files.isEmpty) return;
         browse(null);
-        notice =
-            '${files.length - failed - skipped} imported' +
-            (skipped > 0 ? ' / $skipped skipped' : '') +
-            (failed > 0
-                ? ' · $failed failed. Choose readable files up to 64 MiB each. Folders are skipped.'
-                : '');
+        notice = isPolish
+            ? 'Zaimportowano: ${files.length - failed - skipped}, pominięto: $skipped, błędy: $failed' +
+                  (failed > 0
+                      ? ' Wybierz dostępne pliki do 64 MiB każdy. Foldery są pomijane.'
+                      : '')
+            : '${files.length - failed - skipped} imported' +
+                  (skipped > 0 ? ' / $skipped skipped' : '') +
+                  (failed > 0
+                      ? ' · $failed failed. Choose readable files up to 64 MiB each. Folders are skipped.'
+                      : '');
       } else if (action == 'export') {
         final dest = await send('save', value: selected!['name']);
         if (dest == null || !mounted) return;
         await send('export', value: dest);
-        notice = 'Unencrypted copy exported.';
+        notice = tr('Unencrypted copy exported.');
       } else {
         final response = await send(action, value: value);
         if (!mounted) return;
@@ -320,12 +329,16 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
       }
     } catch (_) {
       notice = switch (action) {
-        'backup' =>
+        'backup' => tr(
           'Backup failed. Choose a new filename outside the vault and check storage space and vault integrity.',
-        'export' => 'Export failed. Choose a new filename outside the vault.',
-        'create' => 'Choose a unique catalog name of 1–80 characters.',
-        _ =>
+        ),
+        'export' => tr(
+          'Export failed. Choose a new filename outside the vault.',
+        ),
+        'create' => tr('Choose a unique catalog name of 1–80 characters.'),
+        _ => tr(
           'Unable to complete this operation. Check the vault and try again.',
+        ),
       };
     } finally {
       if (mounted) setState(() => busy = false);
@@ -368,8 +381,9 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
     } catch (_) {
       if (mounted && session == previewSession)
         setState(
-          () => notice =
-              'Office preview unavailable. The file may be protected, damaged or too large.',
+          () => notice = tr(
+            'Office preview unavailable. The file may be protected, damaged or too large.',
+          ),
         );
     } finally {
       if (mounted && session == previewSession) setState(() => opening = false);
@@ -432,7 +446,7 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
                   current = index;
                 }
               } catch (_) {
-                message = 'Could not load this page.';
+                message = tr('Could not load this page.');
               } finally {
                 if (ctx.mounted) refresh(() => loading = false);
               }
@@ -461,11 +475,15 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
       );
     final data = bytes;
     if (data == null)
-      return Text(opening ? 'Opening…' : 'No inline preview available.');
+      return Text(
+        opening ? tr('Opening…') : tr('No inline preview available.'),
+      );
     if (['txt', 'csv'].contains(extension)) {
       return SelectableText(
         utf8.decode(data.take(65536).toList(), allowMalformed: true) +
-            (data.length > 65536 ? '\n… Preview truncated' : ''),
+            (data.length > 65536
+                ? (isPolish ? '\n… Skrócony podgląd' : '\n… Preview truncated')
+                : ''),
         onTap: inReview ? inspectFromReview : openPreview,
       );
     }
@@ -481,8 +499,7 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
               data,
               cacheWidth: extension == 'pdf' ? null : 1600,
               fit: BoxFit.contain,
-              errorBuilder: (_, e, s) =>
-                  const Text('Cannot display this image.'),
+              errorBuilder: (_, e, s) => Text(tr('Cannot display this image.')),
             ),
           ),
         ),
@@ -515,7 +532,7 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
               setState(() {
                 update(response);
                 clearSelection();
-                notice = 'Document saved';
+                notice = tr('Document saved');
               });
               return true;
             } catch (_) {
@@ -527,116 +544,165 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
     );
   }
 
-  Widget detail() => ListView(
-    padding: const EdgeInsets.all(20),
-    children: [
-      Align(
+  Widget detail() => LayoutBuilder(
+    builder: (context, box) {
+      final wide = box.maxWidth >= 820 && !trash;
+      final back = Align(
         alignment: Alignment.centerLeft,
         child: TextButton.icon(
           onPressed: () => setState(clearSelection),
-          icon: const Icon(Icons.arrow_back),
-          label: const Text('Back to library'),
+          icon: Icon(Icons.arrow_back),
+          label: Text(tr('Back to library')),
         ),
-      ),
-      Text(
-        displayTitle(selected!),
-        style: Theme.of(context).textTheme.headlineSmall,
-      ),
-      if (selected!['details'] != null) ...[
-        Text(selected!['name']),
-        Text(metadata(selected!, entities)),
-      ],
-      Text("${selected!['size']} bytes"),
-      const SizedBox(height: 14),
-      if (trash)
-        FilledButton(
-          onPressed: () => perform('restore'),
-          child: const Text('Restore'),
-        )
-      else ...[
-        DropdownButtonFormField<String>(
-          value: selected!['catalog'],
-          isExpanded: true,
-          decoration: InputDecoration(labelText: 'Catalog'),
-          items: [
-            for (final c in ['', ...catalogs])
-              DropdownMenuItem(value: c, child: Text(c == '' ? 'Unfiled' : c)),
-          ],
-          onChanged: (v) => perform('move', value: v),
-        ),
-        const SizedBox(height: 12),
-        Wrap(
-          spacing: 12,
-          children: [
-            TextButton.icon(
-              onPressed: () => editReminder(selected!),
-              icon: const Icon(Icons.notifications_none),
-              label: Text(
-                selected!['reminder'] == null
-                    ? 'Set reminder'
-                    : 'Reminder ' + selected!['reminder']['date'],
-              ),
-            ),
-            TextButton.icon(
-              onPressed: opening ? null : review,
-              icon: const Icon(Icons.edit_note),
-              label: Text(
-                selected!['pending'] == true
-                    ? 'Review suggestions'
-                    : 'Edit details',
-              ),
-            ),
-            if (bytes != null || office != null)
-              FilledButton.icon(
-                onPressed: openPreview,
-                icon: const Icon(Icons.fullscreen),
-                label: const Text('Full preview'),
-              ),
-            OutlinedButton.icon(
-              onPressed: () => perform('export'),
-              icon: const Icon(Icons.save_alt),
-              label: const Text('Export unencrypted copy'),
-            ),
-            TextButton(
-              onPressed: () => perform('trash'),
-              child: const Text('Move to trash'),
-            ),
-          ],
-        ),
-        if (docs.length > 1) relationshipPanel(selected!),
-        status(),
-        const Divider(height: 28),
-        if (pages > 1)
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
+      );
+      final info = Card(
+        elevation: 0,
+        margin: EdgeInsets.zero,
+        color: context.palette.surface,
+        child: Padding(
+          padding: const EdgeInsets.all(18),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              IconButton(
-                onPressed: opening || page == 0
-                    ? null
-                    : () => showPage(page - 1),
-                icon: const Icon(Icons.chevron_left),
+              Row(
+                children: [
+                  FileBadge(selected!['name']),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      displayTitle(selected!),
+                      style: Theme.of(context).textTheme.titleLarge,
+                    ),
+                  ),
+                ],
               ),
-              Text('${page + 1} / $pages'),
-              IconButton(
-                onPressed: opening || page + 1 >= pages
-                    ? null
-                    : () => showPage(page + 1),
-                icon: const Icon(Icons.chevron_right),
-              ),
+              SizedBox(height: 10),
+              if (selected!['details'] != null) ...[
+                Text(selected!['name']),
+                Text(metadata(selected!, entities)),
+              ],
+              Text(fileSize(selected!['size'])),
+              SizedBox(height: 14),
+              if (trash)
+                FilledButton(
+                  onPressed: () => perform('restore'),
+                  child: Text(tr('Restore')),
+                )
+              else ...[
+                DropdownButtonFormField<String>(
+                  value: selected!['catalog'],
+                  isExpanded: true,
+                  decoration: InputDecoration(labelText: tr('Catalog')),
+                  items: [
+                    for (final c in ['', ...catalogs])
+                      DropdownMenuItem(
+                        value: c,
+                        child: Text(c == '' ? tr('Unfiled') : c),
+                      ),
+                  ],
+                  onChanged: (v) => perform('move', value: v),
+                ),
+                SizedBox(height: 12),
+                Wrap(
+                  spacing: 12,
+                  children: [
+                    TextButton.icon(
+                      onPressed: () => editReminder(selected!),
+                      icon: Icon(Icons.notifications_none),
+                      label: Text(
+                        selected!['reminder'] == null
+                            ? tr('Set reminder')
+                            : tr('Reminder ') + selected!['reminder']['date'],
+                      ),
+                    ),
+                    TextButton.icon(
+                      onPressed: opening ? null : review,
+                      icon: Icon(Icons.edit_note),
+                      label: Text(
+                        selected!['pending'] == true
+                            ? tr('Review suggestions')
+                            : tr('Edit details'),
+                      ),
+                    ),
+                    if (bytes != null || office != null)
+                      FilledButton.icon(
+                        onPressed: openPreview,
+                        icon: Icon(Icons.fullscreen),
+                        label: Text(tr('Full preview')),
+                      ),
+                    OutlinedButton.icon(
+                      onPressed: () => perform('export'),
+                      icon: Icon(Icons.save_alt),
+                      label: Text(tr('Export unencrypted copy')),
+                    ),
+                    TextButton(
+                      onPressed: () => perform('trash'),
+                      child: Text(tr('Move to trash')),
+                    ),
+                  ],
+                ),
+                if (docs.length > 1) relationshipPanel(selected!),
+                status(),
+              ],
             ],
           ),
-        preview(),
-      ],
-    ],
+        ),
+      );
+      final viewer = Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (pages > 1)
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                IconButton(
+                  onPressed: opening || page == 0
+                      ? null
+                      : () => showPage(page - 1),
+                  icon: const Icon(Icons.chevron_left),
+                ),
+                Text('${page + 1} / $pages'),
+                IconButton(
+                  onPressed: opening || page + 1 >= pages
+                      ? null
+                      : () => showPage(page + 1),
+                  icon: const Icon(Icons.chevron_right),
+                ),
+              ],
+            ),
+          preview(),
+        ],
+      );
+      return ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          back,
+          const SizedBox(height: 8),
+          if (wide)
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(child: viewer),
+                SizedBox(width: 18),
+                SizedBox(width: 360, child: info),
+              ],
+            )
+          else ...[
+            info,
+            if (!trash) viewer,
+          ],
+        ],
+      );
+    },
   );
   Widget snippet(Map d, MatchInfo hit) {
     final body = queue.text[d['id']] ?? '';
     if (hit.start < 0 || hit.start + hit.length > body.length)
       return Text(
         [
-          if (d['pending'] == true && !trash) 'Inbox',
-          if (d['details'] != null) d['details']['kind'],
-          d['catalog'] == '' ? 'Unfiled' : d['catalog'],
+          if (d['pending'] == true && !trash) tr('Inbox'),
+          if (d['details'] != null) kindLabel(d['details']['kind']),
+          d['catalog'] == '' ? tr('Unfiled') : d['catalog'],
         ].join(' · '),
       );
     final a = hit.start, b = a + hit.length;
@@ -647,6 +713,7 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
           TextSpan(
             text: body.substring(a, b),
             style: const TextStyle(
+              color: ink,
               backgroundColor: Color(0xffffe59c),
               fontWeight: FontWeight.bold,
             ),
@@ -662,20 +729,20 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
   Widget status() {
     final id = selected!['id'];
     if (!TextQueue.supports(selected!['name']))
-      return const Text('Filename search only');
+      return Text(tr('Filename search only'));
     if (queue.failures.contains(id))
       return TextButton(
         onPressed: () => setState(() {
           queue.failures.remove(id);
           queue.sync(docs, token);
         }),
-        child: const Text('Text extraction failed · Retry'),
+        child: Text(tr('Text extraction failed · Retry')),
       );
     final text = queue.text[id];
-    if (text == null) return const Text('Preparing searchable text…');
-    if (text.isEmpty) return const Text('No text detected');
+    if (text == null) return Text(tr('Preparing searchable text…'));
+    if (text.isEmpty) return Text(tr('No text detected'));
     return ExpansionTile(
-      title: const Text('Searchable text'),
+      title: Text(tr('Searchable text')),
       children: [
         SelectableText(
           text.substring(0, text.length.clamp(0, 8000)) +
@@ -691,18 +758,18 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
   String get heading =>
       activeSearch ??
       (trash
-          ? 'Trash'
+          ? tr('Trash')
           : dashboard
-          ? 'Home'
+          ? tr('Home')
           : query.isNotEmpty
-          ? 'Search results'
+          ? tr('Search results')
           : inbox
-          ? 'Inbox'
+          ? tr('Inbox')
           : starred
-          ? 'Favorites'
+          ? tr('Favorites')
           : catalog == ''
-          ? 'Unfiled'
-          : catalog ?? 'All documents');
+          ? tr('Unfiled')
+          : catalog ?? tr('All documents'));
   void openSaved(String key) =>
       browse(null, criteria: Criteria.from(searches[key]), saved: key);
 
@@ -718,6 +785,7 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
     });
     try {
       final result = await widget.request({
+        'polish': isPolish,
         'action': action,
         'id': id,
         'token': token,
@@ -733,15 +801,15 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
         if (action == 'saveSearch') {
           activeSearch = id;
           home = false;
-          notice = 'Search saved';
+          notice = tr('Search saved');
         }
         if (action == 'removeSearch' && activeSearch == id) activeSearch = null;
       });
     } catch (_) {
       if (mounted)
         notice = action == 'saveSearch'
-            ? 'Could not save search. Choose a unique name.'
-            : 'Could not save this change.';
+            ? tr('Could not save search. Choose a unique name.')
+            : tr('Could not save this change.');
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -752,11 +820,11 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
     final result = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Save search'),
+        title: Text(tr('Save search')),
         content: TextField(
           autofocus: true,
           maxLength: 80,
-          decoration: const InputDecoration(labelText: 'Collection name'),
+          decoration: InputDecoration(labelText: tr('Collection name')),
           onChanged: (v) => label = v.trim(),
           onSubmitted: (v) {
             if (v.trim().isNotEmpty) Navigator.pop(ctx, v.trim());
@@ -765,13 +833,13 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancel'),
+            child: Text(tr('Cancel')),
           ),
           FilledButton(
             onPressed: () {
               if (label.isNotEmpty) Navigator.pop(ctx, label);
             },
-            child: const Text('Save'),
+            child: Text(tr('Save')),
           ),
         ],
       ),
@@ -784,16 +852,16 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text('Remove “' + key + '”?'),
-        content: const Text('All documents will stay in the vault.'),
+        title: Text(tr('Remove “') + key + '”?'),
+        content: Text(tr('All documents will stay in the vault.')),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancel'),
+            child: Text(tr('Cancel')),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Remove'),
+            child: Text(tr('Remove')),
           ),
         ],
       ),
@@ -819,23 +887,23 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
     final result = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('New catalog'),
+        title: Text(tr('New catalog')),
         content: TextField(
           autofocus: true,
           maxLength: 80,
-          decoration: const InputDecoration(labelText: 'Catalog name'),
+          decoration: InputDecoration(labelText: tr('Catalog name')),
           onChanged: (v) => label = v.trim(),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancel'),
+            child: Text(tr('Cancel')),
           ),
           FilledButton(
             onPressed: () {
               if (label.isNotEmpty) Navigator.pop(ctx, label);
             },
-            child: const Text('Create'),
+            child: Text(tr('Create')),
           ),
         ],
       ),
@@ -846,31 +914,31 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
   List<({String label, IconData icon, VoidCallback tap, bool active})>
   get destinations => [
     (
-      label: 'Home',
+      label: tr('Home'),
       icon: Icons.home_outlined,
       tap: () => browse(null, start: true),
       active: dashboard,
     ),
     (
-      label: 'All documents',
+      label: tr('All documents'),
       icon: Icons.description_outlined,
       tap: () => browse(null),
       active: !home && !trash && filters.isEmpty && query.isEmpty,
     ),
     (
-      label: 'Inbox ($awaiting)',
+      label: tr('Inbox') + ' ($awaiting)',
       icon: Icons.inbox_outlined,
       tap: () => browse(null, criteria: {'pending': '1'}),
       active: inbox,
     ),
     (
-      label: 'Favorites',
+      label: tr('Favorites'),
       icon: Icons.star_outline,
       tap: () => browse(null, criteria: {'favorite': '1'}),
       active: starred,
     ),
     (
-      label: 'Trash',
+      label: tr('Trash'),
       icon: Icons.delete_outline,
       tap: () => browse(null, deleted: true),
       active: trash,
@@ -930,11 +998,11 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
             children: [
               for (final d in destinations)
                 item(d.label, d.icon, d.tap, d.active && activeSearch == null),
-              section('CATALOGS'),
+              section(tr('CATALOGS')),
               destination(
                 '',
                 item(
-                  'Unfiled',
+                  tr('Unfiled'),
                   Icons.folder_open_outlined,
                   () => browse(''),
                   catalog == '',
@@ -949,17 +1017,17 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
                     () => browse(c),
                     catalog == c && activeSearch == null,
                     trailing: pins.contains(c)
-                        ? const Icon(Icons.push_pin, size: 15)
+                        ? Icon(Icons.push_pin, size: 15)
                         : null,
                   ),
                 ),
               item(
-                'New catalog',
+                tr('New catalog'),
                 Icons.create_new_folder_outlined,
                 newCatalog,
                 false,
               ),
-              if (searches.isNotEmpty) section('SMART COLLECTIONS'),
+              if (searches.isNotEmpty) section(tr('SMART COLLECTIONS')),
               for (final key in searches.keys)
                 item(
                   key,
@@ -967,7 +1035,7 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
                   () => openSaved(key),
                   activeSearch == key,
                   trailing: IconButton(
-                    tooltip: 'Remove saved search',
+                    tooltip: tr('Remove saved search'),
                     constraints: const BoxConstraints.tightFor(
                       width: 30,
                       height: 36,
@@ -1001,7 +1069,7 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
           for (final d in destinations.skip(3))
             TextButton(onPressed: d.tap, child: Text(d.label)),
           PopupMenuButton<String>(
-            tooltip: 'Catalogs',
+            tooltip: tr('Catalogs'),
             onSelected: (key) {
               if (key == 'new') {
                 newCatalog();
@@ -1013,15 +1081,15 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
               for (final c in ['', ...catalogs])
                 PopupMenuItem(
                   value: '/' + c,
-                  child: Text(c == '' ? 'Unfiled' : c),
+                  child: Text(c == '' ? tr('Unfiled') : c),
                 ),
-              const PopupMenuItem(value: 'new', child: Text('New catalog')),
+              PopupMenuItem(value: 'new', child: Text(tr('New catalog'))),
             ],
-            icon: const Icon(Icons.folder_outlined),
+            icon: Icon(Icons.folder_outlined),
           ),
           if (searches.isNotEmpty)
             PopupMenuButton<String>(
-              tooltip: 'Smart collections',
+              tooltip: tr('Smart collections'),
               onSelected: openSaved,
               itemBuilder: (_) => [
                 for (final key in searches.keys)
@@ -1038,7 +1106,7 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
     style: const TextStyle(
       letterSpacing: -.4,
       fontSize: 19,
-      color: Color(0xff102338),
+
       fontWeight: FontWeight.bold,
     ),
   );
@@ -1048,22 +1116,29 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
       if (wide) ...[
         Row(
           children: [
-            const Expanded(
+            Expanded(
               child: Text(
-                'Your library',
+                tr('Your library'),
                 style: TextStyle(
-                  color: ink,
+                  color: context.palette.onSurface,
                   fontWeight: FontWeight.w700,
                   fontSize: 28,
                   letterSpacing: -.9,
                 ),
               ),
             ),
-            const Icon(Icons.shield_outlined, size: 16, color: green),
-            const SizedBox(width: 6),
-            const Text(
-              'Local vault',
-              style: TextStyle(fontWeight: FontWeight.w500, color: green),
+            Icon(
+              Icons.shield_outlined,
+              size: 16,
+              color: context.palette.primary,
+            ),
+            SizedBox(width: 6),
+            Text(
+              tr('Local vault'),
+              style: TextStyle(
+                fontWeight: FontWeight.w500,
+                color: context.palette.primary,
+              ),
             ),
           ],
         ),
@@ -1074,33 +1149,40 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
         Padding(
           padding: const EdgeInsets.only(bottom: 16),
           child: Material(
-            color: const Color(0xffd9f6ec),
+            color: context.palette.secondaryContainer,
             borderRadius: BorderRadius.circular(14),
             child: ListTile(
-              leading: const Icon(
+              leading: Icon(
                 Icons.inbox_outlined,
-                color: Color(0xff066348),
+                color: context.palette.onSecondaryContainer,
               ),
               title: Text(
                 awaiting == 1
-                    ? '1 document to review'
+                    ? tr('1 document to review')
+                    : isPolish
+                    ? '${documentCount(awaiting)} do sprawdzenia'
                     : '$awaiting documents to review',
               ),
-              trailing: const Icon(Icons.arrow_forward_rounded, color: green),
+              trailing: Icon(
+                Icons.arrow_forward_rounded,
+                color: context.palette.primary,
+              ),
               onTap: destinations[2].tap,
             ),
           ),
         ),
-      sectionTitle('Pinned catalogs'),
-      const SizedBox(height: 10),
+      sectionTitle(tr('Pinned catalogs')),
+      SizedBox(height: 10),
       if (pins.isEmpty)
         Wrap(
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             TextButton.icon(
               onPressed: catalogs.isEmpty ? newCatalog : () => pinPicker(),
-              icon: const Icon(Icons.add),
-              label: Text(catalogs.isEmpty ? 'New catalog' : 'Pin a catalog'),
+              icon: Icon(Icons.add),
+              label: Text(
+                catalogs.isEmpty ? tr('New catalog') : tr('Pin a catalog'),
+              ),
             ),
           ],
         )
@@ -1121,22 +1203,22 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
               ),
             if (pins.length < catalogs.length)
               IconButton(
-                tooltip: 'Pin a catalog',
+                tooltip: tr('Pin a catalog'),
                 onPressed: pinPicker,
-                icon: const Icon(Icons.add),
+                icon: Icon(Icons.add),
               ),
           ],
         ),
-      const SizedBox(height: 16),
-      sectionTitle('Recent documents'),
-      const SizedBox(height: 8),
+      SizedBox(height: 16),
+      sectionTitle(tr('Recent documents')),
+      SizedBox(height: 8),
     ],
   );
   Future<void> pinPicker() async {
     final choice = await showDialog<String>(
       context: context,
       builder: (ctx) => SimpleDialog(
-        title: const Text('Pin a catalog'),
+        title: Text(tr('Pin a catalog')),
         children: [
           for (final c in catalogs.where((v) => !pins.contains(v)))
             SimpleDialogOption(
@@ -1150,16 +1232,17 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
   }
 
   String describe(String key, String value) => switch (key) {
-    'pending' => 'Awaiting review',
-    'favorite' => 'Starred',
-    'issuer' => 'Issuer / ' + value,
-    'entity' => entities[value]?['name'] ?? 'Related entity',
-    'catalog' => value.isEmpty ? 'Unfiled' : value,
-    'dateField' => value,
-    'from' => 'From ' + value,
-    'until' => 'Through ' + value,
-    'min' => 'Minimum ' + value,
-    'max' => 'Maximum ' + value,
+    'pending' => tr('Awaiting review'),
+    'favorite' => tr('Starred'),
+    'issuer' => tr('Issuer / ') + value,
+    'entity' => entities[value]?['name'] ?? tr('Related entity'),
+    'catalog' => value.isEmpty ? tr('Unfiled') : value,
+    'dateField' => tr(value),
+    'kind' => kindLabel(value),
+    'from' => tr('From ') + value,
+    'until' => tr('Through ') + value,
+    'min' => tr('Minimum ') + value,
+    'max' => tr('Maximum ') + value,
     _ => value,
   };
   void focusSearch() {
@@ -1235,11 +1318,13 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
                     activeSearch = null;
                   }),
                   decoration: InputDecoration(
-                    prefixIcon: const Icon(Icons.search),
-                    hintText: trash ? 'Search filenames' : 'Search documents',
+                    prefixIcon: Icon(Icons.search),
+                    hintText: trash
+                        ? tr('Search filenames')
+                        : tr('Search documents'),
                     suffixIcon: query.isEmpty
                         ? (wide
-                              ? const Padding(
+                              ? Padding(
                                   padding: EdgeInsets.symmetric(horizontal: 14),
                                   child: Column(
                                     mainAxisAlignment: MainAxisAlignment.center,
@@ -1248,7 +1333,8 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
                                       Text(
                                         'Ctrl + K',
                                         style: TextStyle(
-                                          color: muted,
+                                          color:
+                                              context.palette.onSurfaceVariant,
                                           fontSize: 12,
                                         ),
                                       ),
@@ -1257,7 +1343,7 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
                                 )
                               : null)
                         : IconButton(
-                            tooltip: 'Clear search',
+                            tooltip: tr('Clear search'),
                             onPressed: () {
                               resetBatch();
                               search.clear();
@@ -1266,13 +1352,13 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
                                 activeSearch = null;
                               });
                             },
-                            icon: const Icon(Icons.clear),
+                            icon: Icon(Icons.clear),
                           ),
                   ),
                 ),
               ),
               IconButton(
-                tooltip: grid ? 'List view' : 'Grid view',
+                tooltip: grid ? tr('List view') : tr('Grid view'),
                 onPressed: () => setState(() => grid = !grid),
                 icon: Icon(
                   grid ? Icons.view_list_outlined : Icons.grid_view_rounded,
@@ -1280,7 +1366,9 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
               ),
               if (visible.isNotEmpty || selecting)
                 IconButton(
-                  tooltip: selecting ? 'Cancel selection' : 'Select documents',
+                  tooltip: selecting
+                      ? tr('Cancel selection')
+                      : tr('Select documents'),
                   onPressed: () => setState(() {
                     if (selecting) {
                       resetBatch();
@@ -1292,15 +1380,15 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
                 ),
               if (!trash)
                 IconButton(
-                  tooltip: 'Filters',
+                  tooltip: tr('Filters'),
                   onPressed: filter,
-                  icon: const Icon(Icons.tune),
+                  icon: Icon(Icons.tune),
                 ),
               if (!trash && criteria.isNotEmpty)
                 IconButton(
-                  tooltip: 'Save search',
+                  tooltip: tr('Save search'),
                   onPressed: saveSearch,
-                  icon: const Icon(Icons.bookmark_add_outlined),
+                  icon: Icon(Icons.bookmark_add_outlined),
                 ),
             ],
           ),
@@ -1309,9 +1397,9 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
         if (selecting) batchBar(visible),
         if (queue.active != null)
           Text(
-            'Indexing locally · ' +
+            tr('Indexing locally · ') +
                 (queue.pending.length + 1).toString() +
-                ' remaining',
+                tr(' remaining'),
           ),
         Expanded(
           child: LayoutBuilder(
@@ -1342,7 +1430,7 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
                                   Expanded(child: sectionTitle(heading)),
                                   if (!wide && activeSearch != null)
                                     IconButton(
-                                      tooltip: 'Remove saved search',
+                                      tooltip: tr('Remove saved search'),
                                       onPressed: () =>
                                           removeSaved(activeSearch!),
                                       icon: const Icon(
@@ -1352,8 +1440,8 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
                                   if (catalog != null && catalog != '') ...[
                                     IconButton(
                                       tooltip: pinned
-                                          ? 'Unpin catalog'
-                                          : 'Pin catalog',
+                                          ? tr('Unpin catalog')
+                                          : tr('Pin catalog'),
                                       onPressed: () =>
                                           preference('pin', value: catalog!),
                                       icon: Icon(
@@ -1363,7 +1451,7 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
                                       ),
                                     ),
                                     IconButton(
-                                      tooltip: 'Delete catalog',
+                                      tooltip: tr('Delete catalog'),
                                       onPressed: () => setState(
                                         () => confirmDelete = !confirmDelete,
                                       ),
@@ -1380,14 +1468,16 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
                                         'deleteCatalog',
                                         value: catalog,
                                       ),
-                                      child: const Text(
-                                        'Delete catalog and its saved searches. Keep documents in Unfiled.',
+                                      child: Text(
+                                        tr(
+                                          'Delete catalog and its saved searches. Keep documents in Unfiled.',
+                                        ),
                                       ),
                                     ),
                                     TextButton(
                                       onPressed: () =>
                                           setState(() => confirmDelete = false),
-                                      child: const Text('Cancel'),
+                                      child: Text(tr('Cancel')),
                                     ),
                                   ],
                                 ),
@@ -1407,8 +1497,8 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
                               ),
                               Text(
                                 visible.length == 1
-                                    ? '1 document'
-                                    : '${visible.length} documents',
+                                    ? tr('1 document')
+                                    : documentCount(visible.length),
                               ),
                             ],
                           );
@@ -1419,19 +1509,19 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
                             child: Center(
                               child: Text(
                                 busy
-                                    ? 'Loading…'
+                                    ? tr('Loading…')
                                     : trash
-                                    ? 'Trash is empty'
+                                    ? tr('Trash is empty')
                                     : criteria.isNotEmpty
-                                    ? 'No matching documents'
-                                    : 'Import a document to get started.',
+                                    ? tr('No matching documents')
+                                    : tr('Import a document to get started.'),
                               ),
                             ),
                           )
                         : dashboard
                         ? TextButton(
                             onPressed: () => browse(null),
-                            child: const Text('View all documents'),
+                            child: Text(tr('View all documents')),
                           )
                         : const SizedBox.shrink();
                   if (grid) {
@@ -1484,13 +1574,13 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
                                   : Radius.zero,
                             ),
                           ),
-                          tileColor: Colors.white,
-                          hoverColor: const Color(0xffe8f7f2),
-                          subtitleTextStyle: const TextStyle(
+                          tileColor: context.palette.surface,
+                          hoverColor: context.palette.secondaryContainer,
+                          subtitleTextStyle: TextStyle(
                             fontFamily: 'Segoe UI',
                             fontSize: 13,
                             height: 1.45,
-                            color: muted,
+                            color: context.palette.onSurfaceVariant,
                           ),
                           leading: selecting
                               ? Checkbox(
@@ -1508,11 +1598,11 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
                           trailing: selecting
                               ? null
                               : trash
-                              ? const Icon(Icons.chevron_right)
+                              ? Icon(Icons.chevron_right)
                               : IconButton(
                                   tooltip: star
-                                      ? 'Remove from favorites'
-                                      : 'Add to favorites',
+                                      ? tr('Remove from favorites')
+                                      : tr('Add to favorites'),
                                   onPressed: () =>
                                       preference('favorite', id: d['id']),
                                   icon: Icon(
@@ -1525,7 +1615,10 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
                           onTap: () => selecting ? toggle(d['id']) : select(d),
                         ),
                         if (i != visible.length)
-                          const Divider(height: 1, color: edge),
+                          Divider(
+                            height: 1,
+                            color: context.palette.outlineVariant,
+                          ),
                       ],
                     ),
                   );
@@ -1566,11 +1659,13 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
               autofocus: true,
               child: Scaffold(
                 appBar: AppBar(
-                  backgroundColor: Colors.white,
-                  foregroundColor: ink,
+                  backgroundColor: context.palette.surface,
+                  foregroundColor: context.palette.onSurface,
                   toolbarHeight: wide ? 72 : 60,
                   titleSpacing: wide ? 22 : 12,
-                  shape: const Border(bottom: BorderSide(color: edge)),
+                  shape: Border(
+                    bottom: BorderSide(color: context.palette.outlineVariant),
+                  ),
                   title: const BrandHeader(),
                   actions: [
                     FilledButton.icon(
@@ -1585,24 +1680,25 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
                       onPressed: busy || token.isEmpty
                           ? null
                           : () => perform('import'),
-                      icon: const Icon(Icons.add),
-                      label: const Text('Import'),
+                      icon: Icon(Icons.add),
+                      label: Text(tr('Import')),
                     ),
                     SizedBox(width: wide ? 16 : 4),
+                    const AppearanceButton(),
                     IconButton(
-                      tooltip: 'Create encrypted backup',
-                      icon: const Icon(Icons.backup_outlined),
+                      tooltip: tr('Create encrypted backup'),
+                      icon: Icon(Icons.backup_outlined),
                       onPressed: busy || token.isEmpty
                           ? null
                           : () => perform('backup'),
                     ),
                     IconButton(
-                      tooltip: 'Vault settings',
+                      tooltip: tr('Vault settings'),
                       onPressed: busy || token.isEmpty ? null : settingsDialog,
-                      icon: const Icon(Icons.settings_outlined),
+                      icon: Icon(Icons.settings_outlined),
                     ),
                     IconButton(
-                      tooltip: 'Lock vault',
+                      tooltip: tr('Lock vault'),
                       onPressed: widget.lock,
                       icon: const Icon(Icons.lock_outline),
                     ),
@@ -1626,7 +1722,8 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
                                   mainAxisAlignment: MainAxisAlignment.center,
                                   children: [
                                     Text(
-                                      undoMove!.length.toString() + ' moved',
+                                      undoMove!.length.toString() +
+                                          tr(' moved'),
                                     ),
                                     TextButton(
                                       onPressed: busy
@@ -1635,7 +1732,7 @@ class _DocumentLibraryState extends State<DocumentLibrary> {
                                               'file',
                                               value: jsonEncode(undoMove),
                                             ),
-                                      child: const Text('Undo'),
+                                      child: Text(tr('Undo')),
                                     ),
                                   ],
                                 ),
@@ -1683,13 +1780,17 @@ class _PinnedFolder extends StatelessWidget {
       Color(0xff996324),
       Color(0xff765299),
     ];
-    final tone = colors[index % colors.length];
+    final tone = Color.lerp(
+      colors[index % colors.length],
+      Colors.white,
+      context.night ? 0.46 : 0,
+    )!;
     return OutlinedButton(
       onPressed: onTap,
       style: OutlinedButton.styleFrom(
-        backgroundColor: Colors.white,
-        foregroundColor: ink,
-        side: const BorderSide(color: edge),
+        backgroundColor: context.palette.surface,
+        foregroundColor: context.palette.onSurface,
+        side: BorderSide(color: context.palette.outlineVariant),
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
       ),
@@ -1705,14 +1806,17 @@ class _PinnedFolder extends StatelessWidget {
             ),
             child: Icon(Icons.folder_rounded, size: 19, color: tone),
           ),
-          const SizedBox(width: 10),
+          SizedBox(width: 10),
           Flexible(
             child: Text(label, overflow: TextOverflow.ellipsis, maxLines: 1),
           ),
-          const SizedBox(width: 14),
+          SizedBox(width: 14),
           Text(
             count.toString(),
-            style: const TextStyle(color: muted, fontSize: 13),
+            style: TextStyle(
+              color: context.palette.onSurfaceVariant,
+              fontSize: 13,
+            ),
           ),
         ],
       ),

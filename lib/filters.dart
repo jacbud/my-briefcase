@@ -1,3 +1,4 @@
+import 'appearance.dart';
 import 'package:flutter/material.dart';
 import 'search.dart';
 import 'smart.dart';
@@ -92,17 +93,22 @@ Future<Criteria?> chooseFilters(
           return DropdownButtonFormField<String>(
             isExpanded: true,
             value: draft[key] ?? any,
-            decoration: InputDecoration(labelText: label),
+            decoration: InputDecoration(labelText: tr(label)),
             items: [
               DropdownMenuItem(
                 value: any,
-                child: Text(key == 'dateField' ? 'Issue date' : 'Any'),
+                child: Text(key == 'dateField' ? tr('Issue date') : tr('Any')),
               ),
               for (final v in options)
                 DropdownMenuItem(
                   value: v,
                   child: Text(
-                    display?.call(v) ?? v,
+                    display?.call(v) ??
+                        (key == 'kind'
+                            ? kindLabel(v)
+                            : key == 'dateField'
+                            ? tr(v)
+                            : v),
                     overflow: TextOverflow.ellipsis,
                   ),
                 ),
@@ -119,7 +125,7 @@ Future<Criteria?> chooseFilters(
 
         Widget field(String key, String label, {String? hint}) => TextFormField(
           initialValue: draft[key],
-          decoration: InputDecoration(labelText: label, hintText: hint),
+          decoration: InputDecoration(labelText: tr(label), hintText: hint),
           onChanged: (value) {
             final v = value.trim();
             if (v.isEmpty) {
@@ -131,24 +137,24 @@ Future<Criteria?> chooseFilters(
           validator: (v) {
             if (!draft.containsKey(key)) return null;
             if (['from', 'until'].contains(key)) {
-              if (isoDate(draft[key]!) == null) return 'Use YYYY-MM-DD';
+              if (isoDate(draft[key]!) == null) return tr('Use YYYY-MM-DD');
               if (key == 'until' &&
                   (isoDate(draft['from'] ?? '') ?? '').compareTo(
                         isoDate(draft[key]!)!,
                       ) >
                       0)
-                return 'Before start date';
+                return tr('Before start date');
             }
             if (['min', 'max'].contains(key) &&
                 amount(draft[key])?.isFinite != true)
-              return 'Enter a number';
+              return tr('Enter a number');
             if (key == 'max' &&
                 (amount(draft['max']) ?? 0) <
                     (amount(draft['min']) ?? double.negativeInfinity))
-              return 'Below minimum';
+              return tr('Below minimum');
             if (key == 'currency' &&
                 !RegExp(r'^[A-Za-z]{3}$').hasMatch(draft[key]!))
-              return 'Use PLN, EUR, etc.';
+              return tr('Use PLN, EUR, etc.');
             return null;
           },
         );
@@ -156,12 +162,12 @@ Future<Criteria?> chooseFilters(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Expanded(child: left),
-            const SizedBox(width: 10),
+            SizedBox(width: 10),
             Expanded(child: right),
           ],
         );
         return AlertDialog(
-          title: const Text('Filter documents'),
+          title: Text(tr('Filter documents')),
           content: SizedBox(
             width: 480,
             child: SingleChildScrollView(
@@ -178,8 +184,8 @@ Future<Criteria?> chooseFilters(
                             FilterChip(
                               label: Text(
                                 k == 'favorite'
-                                    ? 'Favorites only'
-                                    : 'Awaiting review',
+                                    ? tr('Favorites only')
+                                    : tr('Awaiting review'),
                               ),
                               selected: draft.containsKey(k),
                               onSelected: (on) => refresh(() {
@@ -192,38 +198,43 @@ Future<Criteria?> chooseFilters(
                             ),
                         ],
                       ),
-                      picker('catalog', 'Catalog', [
-                        '',
-                        ...catalogs,
-                      ], display: (v) => v.isEmpty ? 'Unfiled' : v),
-                      picker('kind', 'Document type', kinds),
+                      picker(
+                        'catalog',
+                        tr('Catalog'),
+                        ['', ...catalogs],
+                        display: (v) => v.isEmpty ? tr('Unfiled') : v,
+                      ),
+                      picker('kind', tr('Document type'), kinds),
                       if (issuers.isNotEmpty)
                         picker('issuer', 'Issuer', issuers),
                       pair(
-                        picker('format', 'Format', formats),
-                        field('tag', 'Keyword'),
+                        picker('format', tr('Format'), formats),
+                        field('tag', tr('Keyword')),
                       ),
                       if (entities.isNotEmpty)
                         picker(
                           'entity',
-                          'Related entity',
+                          tr('Related entity'),
                           entities.keys,
                           display: (v) => entities[v]?['name'] ?? v,
                         ),
-                      picker('dateField', 'Date to compare', [
+                      picker('dateField', tr('Date to compare'), [
                         'Due date',
                         'Expiry date',
                         'Start date',
                       ]),
                       pair(
-                        field('from', 'From', hint: 'YYYY-MM-DD'),
-                        field('until', 'Through', hint: 'YYYY-MM-DD'),
+                        field('from', tr('From'), hint: tr('YYYY-MM-DD')),
+                        field('until', tr('Through'), hint: tr('YYYY-MM-DD')),
                       ),
-                      const Align(
+                      Align(
                         alignment: Alignment.centerLeft,
-                        child: Text('Amount, premium or balance'),
+                        child: Text(tr('Amount, premium or balance')),
                       ),
-                      pair(field('min', 'Minimum'), field('max', 'Maximum')),
+                      pair(
+                        field('min', tr('Minimum')),
+                        field('max', tr('Maximum')),
+                      ),
                       field('currency', 'Currency', hint: 'PLN'),
                     ])
                       Padding(
@@ -238,11 +249,11 @@ Future<Criteria?> chooseFilters(
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx, <String, String>{}),
-              child: const Text('Clear filters'),
+              child: Text(tr('Clear filters')),
             ),
             TextButton(
               onPressed: () => Navigator.pop(ctx),
-              child: const Text('Cancel'),
+              child: Text(tr('Cancel')),
             ),
             FilledButton(
               onPressed: () {
@@ -254,7 +265,7 @@ Future<Criteria?> chooseFilters(
                   draft.remove('dateField');
                 Navigator.pop(ctx, draft);
               },
-              child: const Text('Apply'),
+              child: Text(tr('Apply')),
             ),
           ],
         );

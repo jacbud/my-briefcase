@@ -147,6 +147,8 @@ fn thumbnail(bytes: &[u8], pdf: bool) -> Option<Vec<u8>> {
 #[derive(serde::Deserialize, Default)]
 #[serde(default)]
 struct Request {
+    #[cfg(windows)]
+    polish: bool,
     action: String,
     token: String,
     id: String,
@@ -164,8 +166,19 @@ fn process(input: &[u8]) -> Option<Vec<u8>> {
                 .as_secs();
             return serde_json::to_vec(
                 &rfd::FileDialog::new()
-                    .set_title("Create encrypted backup outside the vault")
-                    .add_filter("MyBriefcase backup", &["mbb"])
+                    .set_title(if q.polish {
+                        "Utwórz zaszyfrowaną kopię poza sejfem"
+                    } else {
+                        "Create encrypted backup outside the vault"
+                    })
+                    .add_filter(
+                        if q.polish {
+                            "Kopia zapasowa MyBriefcase"
+                        } else {
+                            "MyBriefcase backup"
+                        },
+                        &["mbb"],
+                    )
                     .set_file_name(format!("MyBriefcase-{time}.mbb"))
                     .save_file(),
             )
@@ -174,8 +187,19 @@ fn process(input: &[u8]) -> Option<Vec<u8>> {
         "pickBackup" => {
             return serde_json::to_vec(
                 &rfd::FileDialog::new()
-                    .set_title("Restore encrypted backup")
-                    .add_filter("MyBriefcase backup", &["mbb"])
+                    .set_title(if q.polish {
+                        "Przywróć zaszyfrowaną kopię"
+                    } else {
+                        "Restore encrypted backup"
+                    })
+                    .add_filter(
+                        if q.polish {
+                            "Kopia zapasowa MyBriefcase"
+                        } else {
+                            "MyBriefcase backup"
+                        },
+                        &["mbb"],
+                    )
                     .pick_file(),
             )
             .ok()
@@ -183,7 +207,11 @@ fn process(input: &[u8]) -> Option<Vec<u8>> {
         "pickSchedule" => {
             return serde_json::to_vec(
                 &rfd::FileDialog::new()
-                    .set_title("Choose automatic backup folder")
+                    .set_title(if q.polish {
+                        "Wybierz folder automatycznych kopii zapasowych"
+                    } else {
+                        "Choose automatic backup folder"
+                    })
                     .pick_folder(),
             )
             .ok()
@@ -191,7 +219,11 @@ fn process(input: &[u8]) -> Option<Vec<u8>> {
         "pickParent" => {
             return serde_json::to_vec(
                 &rfd::FileDialog::new()
-                    .set_title("Choose parent folder for a new vault")
+                    .set_title(if q.polish {
+                        "Wybierz folder nadrzędny nowego sejfu"
+                    } else {
+                        "Choose parent folder for a new vault"
+                    })
                     .pick_folder(),
             )
             .ok()
@@ -203,7 +235,11 @@ fn process(input: &[u8]) -> Option<Vec<u8>> {
         "save" => {
             return serde_json::to_vec(
                 &rfd::FileDialog::new()
-                    .set_title("Export unencrypted copy")
+                    .set_title(if q.polish {
+                        "Eksportuj niezaszyfrowaną kopię"
+                    } else {
+                        "Export unencrypted copy"
+                    })
                     .set_file_name(&q.value)
                     .save_file(),
             )
